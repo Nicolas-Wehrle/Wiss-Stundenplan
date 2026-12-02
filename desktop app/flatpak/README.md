@@ -1,8 +1,8 @@
-# Flatpak / Flathub
+# Flatpak (test build)
 
-The Linux desktop app as a Flatpak, for [Flathub](https://flathub.org). On Flathub it shows up in GNOME Software, KDE Discover, the Linux Mint software manager and on the Steam Deck, and updates come with the system updates.
+The Linux desktop app as a Flatpak, for testing only. It is not on Flathub and has no automatic updates.
 
-- App ID: `dev.severinwehrle.stundenplan.Erix` (Flathub checks that you own `stundenplan.severinwehrle.dev`)
+- App ID: `dev.severinwehrle.stundenplan.Erix`
 - Built from source, without internet: the Rust crates are listed in `cargo-sources.json`
 - The app's own updater stays off (like the `.deb`/`.rpm`). "Mit dem Computer starten" in the tray menu goes through the desktop's Background portal (`gdbus` call in `set_autostart` in main.rs); the desktop may ask once. It starts with `--hidden`, so only the tray icon appears.
 - Data lives in `~/.var/app/dev.severinwehrle.stundenplan.Erix/`, so people who switch from the `.deb`/`.rpm` sign in once again.
@@ -23,18 +23,8 @@ flatpak install --user erix-stundenplan.flatpak
 flatpak run dev.severinwehrle.stundenplan.Erix
 ```
 
-## First submission to Flathub (once)
+## Not for Flathub
 
-1. Fork https://github.com/flathub/flathub and clone the `new-pr` branch.
-2. Copy into it: the `.yml`, `cargo-sources.json`, and add the shared modules: `git submodule add https://github.com/flathub/shared-modules.git`.
-3. In the `.yml`, set the source to the release: `tag: v1.14.1` (or later) plus its `commit:`. The tag must contain this folder.
-4. Open a pull request against `new-pr`, title "Add dev.severinwehrle.stundenplan.Erix". Flathub builds it and a reviewer answers, usually within days to a few weeks.
-5. Domain check: Flathub gives you a token. Put it in `docs/.well-known/org.flathub.VerifiedApps.txt`, so it's served at `https://stundenplan.severinwehrle.dev/.well-known/org.flathub.VerifiedApps.txt`. `pages.yml` already publishes hidden folders like this one.
+Decided on 30.11.2026: the app is not submitted to Flathub. Its [generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements) forbids AI-generated or AI-assisted manifests, and AI may not open the pull request or write its texts. The manifest here was written with AI, so don't submit it. A submission would need a new manifest written without AI and a disclosure of the AI-written parts of the app.
 
-After the merge, Flathub creates the repository `flathub/dev.severinwehrle.stundenplan.Erix`, and you get write access.
-
-## Each new release
-
-1. If `Cargo.lock` changed: `python3 scripts/flatpak-cargo-sources.py`.
-2. Add a `<release version="…" date="…">` at the top of `<releases>` in the metainfo (Flathub shows it).
-3. In the Flathub repository: update `tag`/`commit` and `cargo-sources.json`, open a pull request. Flathub builds it; merge when green. (Flathub's bot can also open these pull requests by itself if you add `x-checker-data` to the source; optional.)
+If `Cargo.lock` changes, run `python3 scripts/flatpak-cargo-sources.py` so the test build keeps working.

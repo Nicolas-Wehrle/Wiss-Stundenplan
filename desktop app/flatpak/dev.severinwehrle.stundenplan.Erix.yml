@@ -1,5 +1,5 @@
-# Flatpak / Flathub build of the desktop app. Built from source, offline (Rust crates in cargo-sources.json).
-# Test build: .github/workflows/flatpak.yml. Submitting and updating on Flathub: README.md in this folder.
+# Flatpak test build of the desktop app, not for Flathub (see README.md). Built from source, offline (Rust crates in cargo-sources.json).
+# Test build: .github/workflows/flatpak.yml.
 id: dev.severinwehrle.stundenplan.Erix
 runtime: org.gnome.Platform
 runtime-version: '51'

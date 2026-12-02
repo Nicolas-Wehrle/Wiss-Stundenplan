@@ -31,7 +31,7 @@ How it works in one sentence: it shows the last saved data immediately and fetch
 | Android app | Java app with a WebView that runs the add-on code | In-app: downloads the APK, opens the install screen |
 | iPhone (App Store) | Native app in `ios app/` by Danylo: a `WKWebView` that runs the iPhone build (`iphone/WISS-Stundenplan.user.js`, copied to `ios app/Wiss_Stundenplan/Web/`), plus Swift for reminders, home/lock-screen widgets (iOS 17+) and the sync key in the Keychain | App Store. Danylo runs `ios app/scripts/update-web.sh <tag>` after each release, then uploads |
 | iPhone (Safari) | Safari userscript via the free "Userscripts" app, still offered as an alternative | Userscripts app updates it from the repo (`@updateURL`) |
-| Windows / macOS / Linux | Tauri 2 app (Rust) with the system web view, runs the add-on code like the Android app. Being added to **Flathub** (`desktop app/flatpak/`) and **winget** (`desktop app/winget/`, automatic via `.github/workflows/winget.yml`) | In-app: downloads the signed update from the release (`latest.json`), installs, restarts. Linux `.rpm`/`.deb`: own package sources, normal system updates |
+| Windows / macOS / Linux | Tauri 2 app (Rust) with the system web view, runs the add-on code like the Android app. Flatpak: test build only, not for Flathub (`desktop app/flatpak/README.md`). Being added to **winget** (`desktop app/winget/`, automatic via `.github/workflows/winget.yml`) | In-app: downloads the signed update from the release (`latest.json`), installs, restarts. Linux `.rpm`/`.deb`: own package sources, normal system updates |
 
 All five run **the same web code** (`chrome addon/`). The others are built from it.
 
@@ -216,7 +216,7 @@ python iphone/build-ios.py "chrome addon" iphone
 4. Commit everything. `updates.json` and `iphone/WISS-Stundenplan.user.js` must end up on `main`.
 5. `scripts/publish-release.ps1` (PowerShell): pushes, creates the release as a draft with `release-notes/<version>.txt` and all files, and publishes it once every upload worked. File names must stay exactly as they are; the update links point to them.
 
-6. Flathub (once it is listed): new `tag`/`commit` and, if `Cargo.lock` changed, `scripts/flatpak-cargo-sources.py`; steps in `desktop app/flatpak/README.md`. winget updates itself after the desktop build (`winget.yml`, needs the `WINGET_TOKEN` secret).
+6. If `Cargo.lock` changed: `scripts/flatpak-cargo-sources.py` (Flatpak test build). winget updates itself after the desktop build (`winget.yml`, needs the `WINGET_TOKEN` secret).
 
 7. Tell Danylo: he runs `ios app/scripts/update-web.sh v<version>` and uploads the iPhone app to App Store review.
 

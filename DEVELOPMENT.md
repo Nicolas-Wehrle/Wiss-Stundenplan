@@ -53,7 +53,7 @@ The text lives in `scripts/legal.py`, in German and English. `python3 scripts/le
 7. GitHub then builds the desktop apps and adds them to the release (Actions › Desktop app, about 15 minutes), and refreshes the website and the Linux package sources (Actions › Website and Linux updates).
 8. Chrome Web Store: upload `release/v<version>/WISS-Stundenplan-Chrome-Web-Store.zip` as a new version (details in `store-assets/VEROEFFENTLICHUNG-DE.md`).
 
-9. Flathub and winget: see `desktop app/flatpak/README.md` and `desktop app/winget/README.md`. winget updates itself; Flathub needs a small pull request per release.
+9. winget: see `desktop app/winget/README.md`.
 
 The file names in the release must stay as they are; the update links point to them.
 

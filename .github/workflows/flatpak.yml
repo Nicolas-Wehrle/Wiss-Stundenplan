@@ -1,4 +1,4 @@
-# Test build of the Flatpak (the same manifest that goes to Flathub), from this checkout instead of a fixed commit.
+# Test build of the Flatpak (not for Flathub), from this checkout instead of a fixed commit.
 # The finished .flatpak is attached to the run, so it can be installed on a Linux computer for testing:
 #   flatpak install --user erix-stundenplan.flatpak
 name: Flatpak test build
