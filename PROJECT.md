@@ -1,10 +1,8 @@
-# Erix Stundenplan: project handover
+# Erix Stundenplan: how it works
 
-Everything about this project in one place: what it is, how it's built, how releases work, what's tricky, and what's planned next. Written so a new chat (or a new person) can pick it up without the old conversation.
+Architecture and technical notes for anyone working on the code: platforms, data sources, sign-in, storage, styles, sync and known limits. Building, testing and publishing a release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Current version: **1.14.0** (renamed to Erix Stundenplan, custom themes, sign-in that never pops up by itself, offline detection). 1.13.0: grades redesign with chart hover, desktop app scales with the window. 1.12.3 added the desktop app for Windows, macOS and Linux. 1.11.0 was never released; its sync work shipped in 1.12.0.
-
-Website: **https://stundenplan.severinwehrle.dev** (GitHub Pages from `docs/`, custom domain via a CNAME record). Developer guide: `DEVELOPMENT.md`.
+Current version: **1.14.0**. Website: **https://stundenplan.severinwehrle.dev** (GitHub Pages from `docs/`, custom domain via a CNAME record).
 
 ---
 
@@ -15,7 +13,7 @@ Erix Stundenplan is an unofficial app for students that shows the timetable, exa
 How it works in one sentence: it shows the last saved data immediately and fetches fresh data in the background, using the student's own login (Microsoft school account via the extranet), and keeps everything on the device.
 
 - **Author:** Severin Wehrle (student).
-- **Co-developer:** Danylo Kovalenko (https://danylokv.dev), GitHub collaborator. He builds and maintains the native iPhone app (`ios app/`, in the App Store since November 2026; the link is on the website). He asks Severin when he needs access to anything else (store accounts, signing keys).
+- **Co-developer:** Danylo Kovalenko (https://danylokv.dev), GitHub collaborator. He builds and maintains the native iPhone app (`ios app/`, in the App Store since November 2026; the link is on the website).
 - **Repo:** https://github.com/Nicolas-Wehrle/Wiss-Stundenplan (public, MIT license).
 - **Not affiliated with the school or the extranet's maker.** It only uses each user's own login, the same way the extranet website does.
 
@@ -36,7 +34,7 @@ All five run **the same web code** (`chrome addon/`). The others are built from 
 
 ---
 
-## 3. Features (as of 1.13.0)
+## 3. Features (as of 1.14.0)
 
 - **Week:** current and next lesson, week view, holidays and breaks, past lessons folded away, big view in its own tab (desktop).
 - **Exams:** ZP, LB, projects. The extranet has no exam dates, so the app estimates them (ZP rule: every 3rd lesson / once / none; LB and project on the last module day). Users can correct dates by hand.
@@ -46,6 +44,7 @@ All five run **the same web code** (`chrome addon/`). The others are built from 
 - **Module info** from modulbaukasten.ch, with a built-in offline copy (`modules.js`, `catalog.js`), because modulbaukasten.ch had certificate problems.
 - **Notes** per lesson, teacher names.
 - **Settings:** German/English, light/dark/system, 9 styles, accent colour, corners, size, modules in colour or plain, start tab, sync interval, notifications.
+- **Custom themes:** one CSS file restyles the whole app, with an editor and live preview (section 8).
 - **9 styles**, each with its own layout (not just colours): Standard, Apple, Samsung, Nothing, GitHub, Pastell, Neon, Papier, Terminal. The style picker is a sideways strip.
 - **Android:** notifications (lesson reminders, new grades, absences), home-screen widget with its own settings (style, background, colour mode, transparency), widget adapts to its height.
 - **Privacy:** email blurred until tapped. All data stays on the device.
@@ -108,7 +107,7 @@ Wiss-Stundenplan/
   README.md, DEVELOPMENT.md, CHANGELOG.md, PRIVACY.md + TERMS.md (+ -de versions; written by scripts/legal.py, which also fills the website's #datenschutz and #nutzungsbedingungen pages), LICENSE (MIT), .gitignore
 ```
 
-**Never commit or share:** `android app/wiss-stundenplan.jks` and `android app/keystore.properties` (the Android signing key), `wiss-desktop-updater.key` (signs the desktop updates; lives only on your PC and as the `TAURI_SIGNING_PRIVATE_KEY` secret on GitHub) and `wiss-linux-repo.private.asc` (signs the Linux package sources; `LINUX_REPO_GPG_KEY` secret). `.gitignore` covers them. If the key is lost, existing users can't update the app anymore (they'd have to uninstall first).
+**Signing keys** (Android keystore, desktop updater key, Linux package key) are never in the repository. `.gitignore` covers them, and the GitHub workflows get them as secrets (`TAURI_SIGNING_PRIVATE_KEY`, `LINUX_REPO_GPG_KEY`). Losing a key means existing installs can no longer update.
 
 ---
 
@@ -160,7 +159,7 @@ Users sign in with their Microsoft school account through the extranet. The app 
 - iPhone is always in quiet mode (a sign-in there means leaving the page), so it only signs in after ↻.
 - No connection: `netProblem()` turns a failed or timed-out session check into status `offline` (`error: 'slow'` for timeouts), shown as "Kein Internet" / "Schlechte Verbindung", without trying to sign in. The popup reloads quietly on the `online` event.
 - "Alles löschen" (`deviceSyncReset`) calls `__wissApp.signOut()`: Android `Host.signOut()` (all cookies + the saved session copy), desktop `sign_out` (closes the sign-in windows, deletes all cookies).
-- One last session check before asking the user.
+- One last session check before showing "Anmeldung nötig".
 - **Android:** session cookies are saved on pause and restored on start, but only if younger than 25 minutes.
 
 Key constants: `LOGIN_TIMEOUT_MS = 30 s`, `NEEDS_USER_MS = 12 s`, `MIN_GAP_MS = 60 s`, `REFRESH_MAX_MS = 90 s`.
@@ -209,19 +208,12 @@ python iphone/build-ios.py "chrome addon" iphone
 
 ## 10. Releasing
 
-1. Raise the version, run the builds.
-2. Upload `WISS-Stundenplan-Firefox.zip` to addons.mozilla.org as a new version, "On your own". Download the signed file, save it as `WISS-Stundenplan-Firefox.xpi` in the main folder.
-3. `python scripts/release.py`. It collects 6 files into `release/v<version>/` (Chrome zip, Firefox zip + signed xpi, APK, iPhone script, Chrome-Web-Store-Assets.zip); `python scripts/verify-release.py` then checks them and writes `SHA256SUMS.txt`. It refuses an xpi with the wrong version and only updates `updates.json` when the right xpi is there. It takes the APK from the Android build folder, or from the main folder if there's none.
-4. Commit everything. `updates.json` and `iphone/WISS-Stundenplan.user.js` must end up on `main`.
-5. `scripts/publish-release.ps1` (PowerShell): pushes, creates the release as a draft with `release-notes/<version>.txt` and all files, and publishes it once every upload worked. File names must stay exactly as they are; the update links point to them.
+Steps: "Publishing a release" in [DEVELOPMENT.md](DEVELOPMENT.md). What happens afterwards:
 
-6. If `Cargo.lock` changed: `scripts/flatpak-cargo-sources.py` (Flatpak test build). winget updates itself after the desktop build (`winget.yml`, needs the `WINGET_TOKEN` secret).
-
-7. Tell Danylo: he runs `ios app/scripts/update-web.sh v<version>` and uploads the iPhone app to App Store review.
-
-8. Publishing the release starts `.github/workflows/desktop.yml`: it builds Windows (`.exe`, `.msi`), macOS (`.dmg`) and Linux (`.deb`, `.rpm`, `.AppImage`) and uploads them plus `latest.json` (read by the desktop updater) to the same release. When it's done, `.github/workflows/pages.yml` republishes the website with the Linux package sources (`desktop app/linux-repos.sh`: dnf/zypper repo in `rpm/`, apt repo in `apt/`, both signed with `LINUX_REPO_GPG_KEY`). Linux `.deb`/`.rpm` installs get `window.__wissSystemUpdates` and show no update banner (`SYSTEM_UPDATES` in popup.js).
-
-Users on versions before 1.9.3 don't have auto-update and need one manual install.
+- Publishing the release starts `.github/workflows/desktop.yml`: it builds Windows (`.exe`, `.msi`), macOS (`.dmg`) and Linux (`.deb`, `.rpm`, `.AppImage`) and uploads them plus `latest.json` (read by the desktop updater) to the same release.
+- Then `.github/workflows/pages.yml` republishes the website with the Linux package sources (`desktop app/linux-repos.sh`: dnf/zypper repo in `rpm/`, apt repo in `apt/`, signed with `LINUX_REPO_GPG_KEY`). Linux `.deb`/`.rpm` installs get `window.__wissSystemUpdates` and show no update banner (`SYSTEM_UPDATES` in popup.js).
+- `.github/workflows/winget.yml` sends the Windows installer to winget (needs the `WINGET_TOKEN` secret).
+- File names in the release must stay exactly as they are: the update links point to them. Versions before 1.9.3 have no auto-update.
 
 ---
 
@@ -233,8 +225,6 @@ Public tests under `tests/` use invented data only (see `DEVELOPMENT.md`). Older
 |---|---|---|
 | `tests/browser/desktop-demo.mjs` | The generated desktop page with a fake Rust side: storage, requests through the hidden extranet page, native requests, abort, demo views, reload, exit cleanup. Run `node "desktop app/build-desktop-web.mjs"` first. | Pass |
 | `tests/browser/signin.mjs` | Sign-in without pop-ups, offline and slow connection, "Alles löschen" sign-out, update check under both repository names. | Pass |
-
-Run Android tests on their own: when run right after a Gradle build, the "server never answers" test can time out from CPU load.
 
 ---
 
@@ -251,15 +241,15 @@ Run Android tests on their own: when run right after a Gradle build, the "server
 
 ---
 
-## 13. Future plans
+## 13. Sync and ideas
 
-### End-to-end encrypted sync: shipped in 1.12.0
+### End-to-end encrypted sync (since 1.12.0)
 
 Implementation is in `chrome addon/sync-core.js`, `sync-engine.js`, `sync-background.js` and `sync-ui.js`, shared by all platforms. `sync-server/README.md` has the exact Render setup, protocol and pilot checklist. Service name: `wiss-stundenplan-sync`; source repo: `Nicolas-Wehrle/Wiss-Stundenplan`; private data repo: `Nicolas-Wehrle/Wiss-Stundenplan-Data`, branch `main`.
 
 Implemented scope: notes, existing per-lesson exam corrections, ZP rule, target grade, rounding and selected apprenticeship. Appearance, language, notifications, widgets, school data and refresh intervals stay local. There is no new manual grade-value editor. Keys use trusted extension storage, Android app-private storage (backup disabled), and Userscripts private GM storage on iPhone. QR codes are generated locally with vendored MIT-licensed qrcode-generator 2.0.4.
 
-The original design discussion below is retained for context, with these implemented adjustments:
+Design details:
 
 - Account files also contain `seen` and the hashed authentication verifier: `{v, updated, seen, auth, blob}`.
 - Batch after 15 seconds of inactivity, at most 20 seconds, leaving time for GitHub before Chrome's 30-second fetch limit. Requests abort after 24 seconds and retry. Success is shown only after durable GitHub confirmation.
@@ -267,9 +257,9 @@ The original design discussion below is retained for context, with these impleme
 - Routine commits never force-push. A separate private-repo monthly maintenance workflow publishes a lock, then replaces history with one current snapshot. This is the only force-update exception. GitHub may retain objects/backups: there is no guaranteed 30-day physical-erasure claim, and keys can still exist on another device.
 - Missing accounts are never recreated automatically. An ambiguous initial creation is recovered with GET; if still absent, disconnect and enable again. Local data is retained.
 - Background browser alarms check every 15 minutes; mobile checks run while the app/page is active. No separate keep-alive pinger.
-- Public tests in `tests/sync/` use synthetic data and cover encryption, migration, merging, durability, version conflicts, expiry, limits and GitHub persistence. `tests/browser/sync-ui.mjs` tests Android/iPhone adapters, private key storage, linking, QR, English, appearance and deletion. 
+- Public tests in `tests/sync/` use synthetic data and cover encryption, migration, merging, durability, version conflicts, expiry, limits and GitHub persistence. `tests/browser/sync-ui.mjs` tests Android/iPhone adapters, private key storage, linking, QR, English, appearance and deletion.
 
-The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys from `main`. 1.12.0 needs the new server (pairing endpoints, hardening), so push `main` before handing out the release.
+The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys from `main`.
 
 **Added in 1.12.0:**
 - Short-code pairing: "Gerät hinzufügen" shows an 8-character Crockford code (`XXXX-XXXX`, 40 bits). PBKDF2-SHA256 (310,000 rounds, salt `wiss-pair-v1`) turns it into a pair ID and an AES key. The server keeps the sealed package in memory only: 10 minutes, one pickup, at most 3 per account and 500 in total. Never written to GitHub.
@@ -277,37 +267,9 @@ The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys fr
 - Chrome closes the popup while it asks for the sync permission. The popup saves what was pressed in `chrome.storage.session` (`syncIntent`), `permissions.onAdded` in the background finishes it, and the reopened popup shows the result (`syncDone`).
 - Tests: `tests/sync/security.test.mjs`, `tests/sync/pairing.test.mjs` (31 sync tests in total).
 
-**Original design notes (the adjustments above take precedence):**
-
-**Scope:** only notes, exam/grade corrections and settings. Strictly opt-in: before opt-in the client never contacts the server (in Chrome/Firefox the server domain is an *optional* host permission, requested only on opt-in). A button deletes everything on the server immediately.
-
-**Identity and keys (no Microsoft login needed):**
-- On opt-in the device creates a random 256-bit key. It never leaves the user's devices.
-- The server only knows a random sync ID and a check value derived from the key (e.g. HKDF(key, "auth")), stored hashed. No email, no name.
-- Second device: QR code (or typed code) from the first device.
-- Recovery code shown once. All devices + code lost = data gone (say so clearly).
-- No self-chosen passwords as keys (too weak).
-
-**Crypto:** WebCrypto AES-256-GCM, random 96-bit IV per upload. One small package per user (a few KB).
-
-**Syncing:** download, decrypt, merge per note by timestamp, encrypt, upload with a version number. The server rejects stale versions (compare-and-swap), the client merges again. Decide: which settings sync (theme probably per device), and auto-sync after changes vs. a "Sync now" button.
-
-**Server (the user's preferred pattern):** Render web service with a private GitHub repo as the database. Agreed adjustments:
-- One file per user: `data/<syncId>.json` = `{ v, updated, blob }`, not one big SQLite file.
-- Commit ~30 s after the last change, nothing when idle, and **always on shutdown** (Render sends SIGTERM; its disk is wiped on restart). Pull the latest state on startup.
-- Normal commits, no force pushes (so a bug can't destroy the backup).
-- Deletion: remove the file right away, plus a monthly history rewrite to one fresh commit. Tell users: "Deleted from the server right away. Encrypted backup copies disappear within 30 days." Leftover copies are unreadable anyway once the key is gone (crypto-shredding).
-- Auto-delete accounts after ~12 months without sync.
-- Probably no keep-alive pinger: sync runs in the background, so the ~1 minute wake-up doesn't matter, and a pinger uses up the 750 free hours per month.
-- Exactly one instance. Fine-grained GitHub token for that one repo only. Size limit (~256 KB per user) and rate limit.
-- Put the server code in the repo so people can verify it.
-- Render free tier facts (Oct 2026): spins down after 15 min idle, ~1 min wake-up, free Postgres deleted after 30 days. Check whether an EU region (Frankfurt) is available.
-- Short privacy note: the server sees ID, package size, time, IP; no content.
-
-### Big features with data we already have
-1. **Absence budget per module:** from lesson count, absences and `minimal_presence`: "In 320 you can miss at most 2 more lessons", warn before the limit.
-2. **Apprenticeship overview + final grade forecast:** all modules (done/current/upcoming), average per year, forecast of the vocational school grade for the QV and "what do I still need". Use the official formula from the training regulations, not memory; it differs per profession.
-3. **Timetable change notifications:** compare each sync with the last ("Tomorrow 4.11 instead of 2.03", "Thursday Mathematik cancelled").
+### Bigger ideas
+1. **Apprenticeship overview + final grade forecast:** all modules (done/current/upcoming), average per year, forecast of the vocational school grade for the QV and "what do I still need". Use the official formula from the training regulations, not memory; it differs per profession.
+2. **Timetable change notifications:** compare each sync with the last ("Tomorrow 4.11 instead of 2.03", "Thursday Mathematik cancelled").
 
 ### Smaller ideas
 - **Calendar export (.ics)** of lessons and exams, especially for iPhone users (gives them reminders and Apple's calendar widgets). Later: a subscription via the sync server.
@@ -317,12 +279,6 @@ The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys fr
 - **Documents:** only a clean list (name, date, personal/general) that opens files in the extranet, plus a notification for new personal documents. Never store PDFs in the app. Low priority; needs a screenshot of the documents tab first.
 - **Public transport:** next connection home after the last lesson (transport.opendata.ch).
 - **GitHub Actions:** run the tests on every push and draft releases automatically (signing stays manual, the key never goes to GitHub).
-
-### Store publishing
-- **Chrome Web Store: published** (store ID `ljhofcahlfajoepidneficpnjckmcomc`). Pictures and texts in `store-assets/`, steps in `store-assets/VEROEFFENTLICHUNG-DE.md`. The store zip leaves out the development `key`.
-- Still open: a listed Firefox add-on (free) and Edge Add-ons (free).
-- Needs: a privacy policy page, no impression of being official, justification for each permission.
-- For a listed Firefox add-on, remove `update_url` (Mozilla handles updates).
 
 ---
 
@@ -349,44 +305,20 @@ Full details per version: `CHANGELOG.md`.
 
 ---
 
-## Repository rename to `Erix-Stundenplan` (planned)
+## 15. Names that stay
 
-The app is called **Erix Stundenplan** (since 1.14.0). The repository will move from `Nicolas-Wehrle/Wiss-Stundenplan` to `Nicolas-Wehrle/Erix-Stundenplan`. GitHub forwards the old name (web, API, downloads, git) as long as no new repository takes the old name. What is ready:
+The app is called **Erix Stundenplan** since 1.14.0, and the repository is going to be renamed to `Erix-Stundenplan`. The update check (`UPDATE_REPOS` in background.js), the Android installer (`installUpdate` in MainActivity.java) and the desktop updater (`tauri.conf.json`) accept both repository names; GitHub forwards the old one. The release scripts read the name from the git remote.
 
-- **Update check** (`UPDATE_REPOS` in background.js): asks the new name first, the old one on a 404.
-- **Android installer** (`installUpdate` in MainActivity.java): accepts APK links under both names. Versions up to 1.13.0 only accept the old name, so after the rename they can't install updates from the app anymore (they see the banner, the download is refused). **Publish a release with this code first and wait a few weeks before renaming.**
-- **Desktop updater** (`tauri.conf.json`): both `latest.json` addresses, the new one first. Tauri tries the next one when one fails. Older versions use the old address, which GitHub forwards.
-- **Firefox** (`update_url`) and **iPhone userscript** (`@updateURL`) can only have one address. They keep the old `raw.githubusercontent.com` one, which GitHub forwards after the rename.
-- **Release scripts** (`release.py`, `publish-release.ps1`) take the name from `git remote get-url origin`.
-
-After the rename:
-1. `git remote set-url origin https://github.com/Nicolas-Wehrle/Erix-Stundenplan.git`
-2. Render: check that the sync service still deploys (Settings › Build & Deploy › Repository).
-3. Tell Danylo: `ios app/scripts/update-web.sh` uses the old URL (forwarded, but better to update).
-4. Later, in a new version: switch plain links (README, website, legal.py `GH`, settings "GitHub" button, Firefox/iPhone update URLs) to the new name. Never create a new repository called `Wiss-Stundenplan`, or the forwarding stops.
-
-What keeps the old name on purpose (changing it breaks installs or updates): Android package `ch.wisstools.stundenplan`, Firefox ID `wiss-stundenplan@wiss-tools`, desktop `productName` "WISS Stundenplan" (Windows install folder and Start menu), app data folders, Linux package `wiss-stundenplan` and the apt `Origin`/`Label`, release file names `WISS-Stundenplan*`, the sync code prefix `WISS1.` and storage keys like `wissTheme`. The iOS App Store app (Danylo) needs its own new submission for the name.
+These keep the old name on purpose, because changing them breaks installs or updates: Android package `ch.wisstools.stundenplan`, Firefox ID `wiss-stundenplan@wiss-tools`, desktop `productName` (Windows install folder and Start menu), app data folders, Linux package `wiss-stundenplan` and the apt `Origin`/`Label`, release file names `WISS-Stundenplan*`, the sync code prefix `WISS1.` and storage keys like `wissTheme`. The Linux app menu shows "Erix Stundenplan" through `src-tauri/linux.desktop`.
 
 ---
 
-## 15. Notes for working on this project
-
-- Use **Severin Wehrle** as the project author and copyright name. Use "user" for general references.
-
-- The user prefers plain, natural wording in all texts (no "AI-sounding" phrasing, no long dashes) in the app, READMEs and release notes.
-- App texts are German first; English comes from `i18n.js`. New German strings need an English entry.
-- After changing `chrome addon/`, rebuild all four platforms and run the tests in `tests/`.
-- Keep the signing key out of everything: commits, zips, chats.
-
-
----
-
-## 15. Design notes (1.12.0)
+## 16. Design notes
 
 - **Brand:** each style has its own logo colours (`LOGOS` in `popup.js`, `logoSVG()`, painted into every `.logo`; `TOOLBAR_LOGOS` in `background.js` draws the toolbar icon with OffscreenCanvas when the style changes). The Android launcher icon and the static PNGs stay Standard. Standard logo = red tile (#ff6478 → #d81f3c) with a 3×3 grid; the centre square is white ("today"), the top-right one gold (#ffc857). Files: `chrome addon/icons/logo.svg`, `mark.svg` (grid only, used inline in the header and settings), PNGs 16/32/48/128 and the Android mipmaps.
 - **Fonts:** Bricolage Grotesque (titles, big numbers) and Geist (text), both SIL OFL, in `chrome addon/fonts/` with their licences in `LICENSE-fonts.txt`. The iPhone build inlines them.
 - **Standard palette:** light bg #f5f2ed, ink #16141d, accent #e8344e, gold #ffc857; dark bg #0f0e13, accent #ff4d63. The top card of each tab has the class `hero`: light with a tint of the module colour in light mode, ink in dark mode. There are no dark bars in light mode on purpose.
 - **Style previews:** each style's token block also applies to `.sprev[data-s=<style>]`, and the dark block to `[data-mode=dark] .sprev[...]`, so the previews follow the current mode.
 - **Apple glass:** translucent cards, a wallpaper gradient and a floating tab bar (`position: absolute`, content scrolls under it). `backdrop-filter` only on the tab bar, sheet and hero cards, for speed.
-- **Less text:** the user wants short, clear screens. Each tab has one big thing on top, the rest quieter or folded away. Keep new texts short and in plain German, with English in `i18n.js`.
+- **Less text:** short, clear screens. Each tab has one big thing on top, the rest quieter or folded away. App texts are German first and short; every new German string needs an English entry in `i18n.js`.
 - **Removed on purpose:** the share buttons (felt useless) and tapping the week card to open the module.

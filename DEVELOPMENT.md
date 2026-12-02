@@ -1,7 +1,7 @@
 # Developing Erix Stundenplan
 
 Everything for building, testing and releasing the project. Current version: **1.14.0**.
-For users, see the [README](README.md) or the [website](https://stundenplan.severinwehrle.dev). Background for anyone taking over the project: [PROJECT.md](PROJECT.md).
+For users, see the [README](README.md) or the [website](https://stundenplan.severinwehrle.dev). How the app works inside: [PROJECT.md](PROJECT.md).
 
 ## Project layout
 - `chrome addon/`: the main code. All other versions are built from it.
