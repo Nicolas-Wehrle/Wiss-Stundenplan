@@ -7,7 +7,7 @@
 
 ## 1.14.0
 
-WISS Stundenplan is now **Erix Stundenplan**.
+The app is now called **Erix Stundenplan**.
 
 
 - New name: **Erix Stundenplan** (inoffiziell). The app, website, store texts, pictures, privacy policy and terms no longer name the school or the extranet's maker. Install IDs, file names and data folders stay the same, so nothing has to be installed again.
@@ -121,14 +121,14 @@ WISS Stundenplan is now **Erix Stundenplan**.
 ## 1.9.9
 
 **Sign-in**
-- After a break the app now signs you in behind the timetable instead of showing the WISS page. The sign-in screen only comes to the front if Microsoft really needs you (for example after a password change), or if the background sign-in takes longer than 15 seconds.
+- After a break the app now signs you in behind the timetable instead of showing the extranet's page. The sign-in screen only comes to the front if Microsoft really needs you (for example after a password change), or if the background sign-in takes longer than 15 seconds.
 
 ## 1.9.8
 
 **Sign-in**
-- The extranet shows a welcome page with a red "WISS Office 365" button instead of going to Microsoft by itself. The app now presses that button for you (only that button, never a password), at most twice in 2 minutes so it can't loop. This works in the app, in Chrome, in Firefox and on iPhone.
+- The extranet shows a welcome page with a red "Office 365" button instead of going to Microsoft by itself. The app now presses that button for you (only that button, never a password), at most twice in 2 minutes so it can't loop. This works in the app, in Chrome, in Firefox and on iPhone.
 - Fixed: the "reload" during sign-in never actually reloaded the page, so the app waited 30 seconds for nothing.
-- When the WISS server doesn't answer at all, the app no longer waits twice as long before showing the error.
+- When the school server doesn't answer at all, the app no longer waits twice as long before showing the error.
 
 ## 1.9.7
 
@@ -144,7 +144,7 @@ WISS Stundenplan is now **Erix Stundenplan**.
 ## 1.9.6
 
 **Sign-in**
-- After more than 30 minutes away, an expired WISS session could block the automatic sign-in. The app now loads the page again and checks one last time before asking you.
+- After more than 30 minutes away, an expired extranet session could block the automatic sign-in. The app now loads the page again and checks one last time before asking you.
 - The Android app only restores the old session if you were away less than 25 minutes.
 
 ## 1.9.5
@@ -183,7 +183,7 @@ The features the app was built on:
 - **Exams** (ZP, LB, projects), estimated where the extranet doesn't list them, correctable by hand.
 - **Grades** with the average, a trend chart and a calculator for the grade you still need.
 - **Absences** with a year grid, history, the 7-day deadline and attendance per module.
-- **Rooms:** free rooms at any time, with floor plans for WISS Zürich.
+- **Rooms:** free rooms at any time, with floor plans for the Zürich building.
 - **Module info** from modulbaukasten.ch, with a built-in copy for when the site is down.
 - **Notes** per lesson and teacher names.
 - **Settings:** German and English, light and dark, accent colour, corners, size, modules in colour or plain.

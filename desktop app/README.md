@@ -6,7 +6,7 @@ A small native app built with [Tauri 2](https://tauri.app): the logic around it 
 
 - **Own window**, always in the full-page layout. Closing the window keeps the app in the tray (Windows notification area, macOS menu bar, Linux tray). Quit with the tray menu.
 - **Sign-in stays out of sight.** The extranet and Microsoft's page run in hidden windows. When Microsoft really needs you (password, new device), the top of the app says so and ↻ shows the window, titled "Mit dem Schulkonto anmelden". It closes itself when you're done. The app never sees or types a password.
-- **Requests to wiss.tocco.ch** run inside a hidden wiss.tocco.ch page. That way they carry the sign-in cookies exactly like in a browser, and nothing about the school login ends up in the app's own code. The page is closed after a quiet minute.
+- **Requests to the extranet** run inside a hidden extranet page. That way they carry the sign-in cookies exactly like in a browser, and nothing about the school login ends up in the app's own code. The page is closed after a quiet minute.
 - **Reminders and notifications** (lessons, absence deadlines, new grades) come as system notifications while the app runs, also with the window closed.
 - **Tray menu:** next lesson and room, Open, Refresh, Mini window, Start with the computer, Quit. The mini window is a small always-on-top card with the next lesson and room (the desktop version of the Android widget). Drag it anywhere.
 - **Updates** install themselves. Windows, macOS and the Linux AppImage: the update banner's "Installieren" downloads the new version from the GitHub release, checks its signature, installs it and restarts. Linux with `.deb`/`.rpm`: the app comes from its own package source and updates together with the rest of the system (GNOME Software, KDE Discover, `dnf upgrade`, `apt upgrade`), so the app shows no update banner there.
@@ -21,7 +21,7 @@ desktop app/
   src-tauri/
     src/main.rs           window, hidden pages, tray, reminders, updates, requests
     src/store.rs          storage: one JSON file in the app's data folder
-    capabilities/         which window may call what (pages on wiss.tocco.ch: only "here is the result")
+    capabilities/         which window may call what (extranet pages: only "here is the result")
     tauri.conf.json       name, version (copied from manifest.json), bundles, updater key
     icons/                made from icon-source.png with `npm run icons`
 ```

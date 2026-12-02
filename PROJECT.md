@@ -10,15 +10,14 @@ Website: **https://stundenplan.severinwehrle.dev** (GitHub Pages from `docs/`, c
 
 ## 1. What it is
 
-Erix Stundenplan (formerly "WISS Stundenplan") is an unofficial app for students that shows the timetable, exams, grades, absences and rooms **instantly**, instead of waiting for the slow school extranet (Tocco, `wiss.tocco.ch`).
+Erix Stundenplan is an unofficial app for students that shows the timetable, exams, grades, absences and rooms **instantly**, instead of waiting for the slow school extranet.
 
 How it works in one sentence: it shows the last saved data immediately and fetches fresh data in the background, using the student's own login (Microsoft school account via the extranet), and keeps everything on the device.
 
-- **Author:** Severin Wehrle (student at WISS).
-- **Co-developer:** Danylo Kovalenko (https://danylokv.dev), GitHub collaborator. He builds and maintains the native iPhone app (`ios app/`, in the App Store since November 2026: https://apps.apple.com/ch/app/wiss-stundenplan/id6836220893) and publishes it from his family's Apple developer account (seller shown as Viktoriia Kovalenko). He asks Severin when he needs access to anything else (store accounts, signing keys).
+- **Author:** Severin Wehrle (student).
+- **Co-developer:** Danylo Kovalenko (https://danylokv.dev), GitHub collaborator. He builds and maintains the native iPhone app (`ios app/`, in the App Store since November 2026; the link is on the website). He asks Severin when he needs access to anything else (store accounts, signing keys).
 - **Repo:** https://github.com/Nicolas-Wehrle/Wiss-Stundenplan (public, MIT license).
-- **Local folder:** `C:\Users\sever\Documents\Wiss-Stundenplan` (git repo). `C:\Users\sever\Documents\tocco chrome addon` is only a drop folder (git bundles, test builds, the signing key files).
-- **Not affiliated with WISS or Tocco.** It only uses each user's own login, the same way the extranet website does.
+- **Not affiliated with the school or the extranet's maker.** It only uses each user's own login, the same way the extranet website does.
 
 ---
 
@@ -43,7 +42,7 @@ All five run **the same web code** (`chrome addon/`). The others are built from 
 - **Exams:** ZP, LB, projects. The extranet has no exam dates, so the app estimates them (ZP rule: every 3rd lesson / once / none; LB and project on the last module day). Users can correct dates by hand.
 - **Grades:** average, trend chart, per-exam weights, calculator "what do I need for a 5", list of all modules of the apprenticeship.
 - **Absences:** GitHub-style year grid, history, 7-day excuse deadline, attendance per module.
-- **Rooms:** free rooms at any time (school-wide bookings, other classes anonymized by Tocco), floor plans for WISS Zürich.
+- **Rooms:** free rooms at any time (school-wide bookings, other classes anonymized by the extranet), floor plans for the Zürich building.
 - **Module info** from modulbaukasten.ch, with a built-in offline copy (`modules.js`, `catalog.js`), because modulbaukasten.ch had certificate problems.
 - **Notes** per lesson, teacher names.
 - **Settings:** German/English, light/dark/system, 9 styles, accent colour, corners, size, modules in colour or plain, start tab, sync interval, notifications.
@@ -51,8 +50,8 @@ All five run **the same web code** (`chrome addon/`). The others are built from 
 - **Android:** notifications (lesson reminders, new grades, absences), home-screen widget with its own settings (style, background, colour mode, transparency), widget adapts to its height.
 - **Privacy:** email blurred until tapped. All data stays on the device.
 - **Auto-update** on every platform (see table above).
-- **Automatic sign-in** in the background, including pressing the extranet's "WISS Office 365" button (details in section 6).
-- **Demo account** with invented data ("Demokonto testen"), no WISS login needed. Used for store reviews and the pictures.
+- **Automatic sign-in** in the background, including pressing the extranet's Office 365 sign-in button (details in section 6).
+- **Demo account** with invented data ("Demokonto testen"), no school login needed. Used for store reviews and the pictures.
 - **Optional device sync:** notes, exam corrections and some settings, end-to-end encrypted, paired with a short code or QR (section 13).
 - **Desktop app:** own window in the full-page layout, tray with the next lesson, system notifications, mini window (always on top), start with the computer, hidden sign-in windows.
 
@@ -70,7 +69,7 @@ Wiss-Stundenplan/
     themes.js          custom themes: parse/clean CSS, library, editor, guard, sync pref
     i18n.js            German → English dictionary + translateDom()
     controls.js        custom dropdown/date controls + mouse drag-to-scroll
-    content.js         runs on extranet pages: teacher names, presses "WISS Office 365"
+    content.js         runs on extranet pages: teacher names, presses the Office 365 sign-in button
     modules.js         offline copy of module descriptions (modulbaukasten)
     catalog.js         offline list of all 22 apprenticeships
     floorplans.js      SVG floor plans
@@ -115,8 +114,8 @@ Wiss-Stundenplan/
 
 ## 5. Data sources
 
-### Tocco (`wiss.tocco.ch`)
-REST API, same one the extranet uses. Base: `/nice2/rest/entities/2.0/<Entity>`. Works with the session cookie of a signed-in user.
+### The school extranet
+Its REST API, the same one the extranet website uses (host: `BASE` in background.js). Base: `/nice2/rest/entities/2.0/<Entity>`. Works with the session cookie of a signed-in user.
 
 | What | Entity / endpoint | Notes |
 |---|---|---|
@@ -146,15 +145,15 @@ Users sign in with their Microsoft school account through the extranet. The app 
 
 **How the extranet behaves (learned the hard way):**
 1. A session ends after **30 minutes** without use.
-2. Signed out, `/extranet/` does **not** forward to Microsoft by itself. It shows a page "Herzlich willkommen im Extranet WISS" with a red **"WISS Office 365"** button. Only that button goes to Microsoft.
+2. Signed out, `/extranet/` does **not** forward to Microsoft by itself. It shows a welcome page with a red **Office 365** button. Only that button goes to Microsoft.
 3. Microsoft usually remembers the user and comes straight back (`/extranet/?openidStatus=successful`).
 4. An expired session cookie can also show that page.
-5. The extranet page itself shows a "Verbindungs-Problem" dialog when its own connection/session drops. That's Tocco's, not ours.
+5. The extranet page itself shows a "Verbindungs-Problem" dialog when its own connection/session drops. That's the extranet's, not ours.
 
 **What the app does (`silentLogin()` in background.js):**
 - Checks the session (`/nice2/username`). If valid, loads data directly.
 - If not: opens `/extranet/#wiss-login` out of sight (browser: minimized window; Android: a WebView *behind* the app; iPhone: the page itself navigates).
-- `content.js` sees the `#wiss-login` marker and presses "WISS Office 365" (at most twice per 2 minutes, so it can't loop). A fallback presses it from the background too.
+- `content.js` sees the `#wiss-login` marker and presses the Office 365 button (at most twice per 2 minutes, so it can't loop). A fallback presses it from the background too.
 - If the page doesn't move on: reload with a fresh address (`?wl=<timestamp>#wiss-login`). Only changing the `#` part does not reload, which was a real bug.
 - If Microsoft waits for input for 12 s (or the 30 s run out): the page stays open but hidden (`pendingLogin`), on every platform. **Nothing pops up by itself.** The status line says "Anmeldung nötig · ↻ zum Anmelden"; ↻ sends `refresh` with `interactive: true`, which shows the waiting page (`revealLogin`) or opens a new one (`openLoginPage`). For a minute after ↻ (`loginWanted`), a sign-in that needs you shows itself.
 - Apps: `__appTabClosed(id)` sends `tabClosed`; only pages you could see (`shownTabs`) trigger a new refresh, so closing hidden pages doesn't start another sign-in.
@@ -228,17 +227,12 @@ Users on versions before 1.9.3 don't have auto-update and need one manual instal
 
 ## 11. Testing
 
-The legacy regression tests are Playwright scripts (Chromium) that simulate the school server, Microsoft and the platform. They're in the `tests-private/` folder next to this file (listed in `.gitignore`, so git never pushes it). **They contain a real snapshot of the user's timetable, grades and absences (`fixture.js`): never put them in the public repo.** The main Android/iPhone runners now use project-relative paths; some older performance scripts still need path adjustments. Public tests under `tests/` contain synthetic data only.
+Public tests under `tests/` use invented data only (see `DEVELOPMENT.md`). Older regression tests with real personal data stay outside git and are never published.
 
 | Suite | What it covers | Last result |
 |---|---|---|
-| `tests-private/android/run.mjs` + `bridge-mock.js` | The whole Android app web layer with a fake native bridge: first sign-in, modules, teachers, panels, back button, rooms, session expiry, slow network, "WISS Office 365" page, Microsoft needing input, server never answering, widget data, settings, styles, new-grade notification, update banner, reset. Checks that no sign-in screen pops up after a break. | 24/24 |
-| `tests-private/iphone/run.mjs` | The userscript in Chromium posing as an iPhone: takeover, sign-in by navigation, return to the app, update banner, helper button. | 14/14 |
-| `tests-private/chrome/ext.mjs` | Loads the real Chrome extension. | OK |
-| `tests/browser/desktop-demo.mjs` (public) | The generated desktop page with a fake Rust side: storage, requests through the hidden wiss.tocco.ch page, native requests, abort, demo views, reload, exit cleanup. Run `node "desktop app/build-desktop-web.mjs"` first. | Pass |
-| `tests-private/chrome/en.mjs` | Looks for leftover German text in English mode. | Clean (only proper nouns) |
-| `tests-private/perf/*` | Render timing, CPU profiles, storage bridge traffic, mouse drag test. | |
-| `tests-private/widget-mockups/*` | HTML recreations of the 9 widget layouts at 150 dp and 80 dp (no Android emulator was available). | |
+| `tests/browser/desktop-demo.mjs` | The generated desktop page with a fake Rust side: storage, requests through the hidden extranet page, native requests, abort, demo views, reload, exit cleanup. Run `node "desktop app/build-desktop-web.mjs"` first. | Pass |
+| `tests/browser/signin.mjs` | Sign-in without pop-ups, offline and slow connection, "Alles löschen" sign-out, update check under both repository names. | Pass |
 
 Run Android tests on their own: when run right after a Gradle build, the "server never answers" test can time out from CPU load.
 
@@ -253,7 +247,7 @@ Run Android tests on their own: when run right after a Gradle build, the "server
 - Styles named **Apple, Samsung, Nothing, GitHub** are only inspired by those designs, no logos. For a store release they may need renaming (e.g. "iOS-Stil").
 - The extranet's teacher-name table is slow (~30 s), so names load in the background.
 - No school data ever goes to a server. That's a core promise; keep it.
-- Don't probe Tocco for data the extranet doesn't show the student. If something looks like other people's data, report it to `ict@wiss.ch`.
+- Don't probe the extranet for data it doesn't show the student. If something looks like other people's data, report it to the school's IT.
 
 ---
 
@@ -273,7 +267,7 @@ The original design discussion below is retained for context, with these impleme
 - Routine commits never force-push. A separate private-repo monthly maintenance workflow publishes a lock, then replaces history with one current snapshot. This is the only force-update exception. GitHub may retain objects/backups: there is no guaranteed 30-day physical-erasure claim, and keys can still exist on another device.
 - Missing accounts are never recreated automatically. An ambiguous initial creation is recovered with GET; if still absent, disconnect and enable again. Local data is retained.
 - Background browser alarms check every 15 minutes; mobile checks run while the app/page is active. No separate keep-alive pinger.
-- Public tests in `tests/sync/` use synthetic data and cover encryption, migration, merging, durability, version conflicts, expiry, limits and GitHub persistence. `tests/browser/sync-ui.mjs` tests Android/iPhone adapters, private key storage, linking, QR, English, appearance and deletion. Private Android/iPhone regression suites passed. The private runners now resolve the current workspace.
+- Public tests in `tests/sync/` use synthetic data and cover encryption, migration, merging, durability, version conflicts, expiry, limits and GitHub persistence. `tests/browser/sync-ui.mjs` tests Android/iPhone adapters, private key storage, linking, QR, English, appearance and deletion. 
 
 The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys from `main`. 1.12.0 needs the new server (pairing endpoints, hardening), so push `main` before handing out the release.
 
@@ -327,9 +321,8 @@ The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys fr
 ### Store publishing
 - **Chrome Web Store: published** (store ID `ljhofcahlfajoepidneficpnjckmcomc`). Pictures and texts in `store-assets/`, steps in `store-assets/VEROEFFENTLICHUNG-DE.md`. The store zip leaves out the development `key`.
 - Still open: a listed Firefox add-on (free) and Edge Add-ons (free).
-- Needs: a privacy policy page, no impression of being official (e.g. "Stundenplan für WISS (inoffiziell)"), justification for each permission.
+- Needs: a privacy policy page, no impression of being official, justification for each permission.
 - For a listed Firefox add-on, remove `update_url` (Mozilla handles updates).
-- Ask WISS (`ict@wiss.ch`) first; their OK makes the listing much safer.
 
 ---
 
@@ -337,14 +330,14 @@ The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys fr
 
 - **1.14.0** Renamed to Erix Stundenplan; custom themes (`themes.js`); sign-in never pops up by itself (`pendingLogin`, ↻ = `interactive`); offline/slow status (`netProblem`); "Alles löschen" signs the apps out; update check and Android installer accept the old and new repository name. Android draws edge-to-edge: `edgeToEdge`/`applyInsets` in MainActivity pass the bar heights as CSS `--sat`/`--sab`, `.top` gets a transparent top border of that height, and `__wissApp.bars(dark, rgb)` (called from `applyLook`) sets the bar icon colour.
 - **1.13.0** Grades redesign (stats next to the average, hover card on the chart via `.thit` columns and `trendHover`, finished modules as `.glist`, status icons `i.mst.s-*` because `.plan` is the floor plan class). `splitLabel` also reads "M164 Name". Desktop: `fit_zoom` in main.rs sets the webview zoom from the window size. Danylo Kovalenko credited (iPhone).
-- **1.12.3** Desktop app (Tauri 2, `desktop app/`) for Windows, macOS, Linux: same web code via `desktop-shim.js`; hidden sign-in windows; school requests through a hidden wiss.tocco.ch page; tray, reminders, mini window, autostart, signed updater (`latest.json`); Linux dnf/zypper/apt package sources on GitHub Pages (`pages.yml`, `linux-repos.sh`). Standard style: the tab you leave no longer flashes a white line.
+- **1.12.3** Desktop app (Tauri 2, `desktop app/`) for Windows, macOS, Linux: same web code via `desktop-shim.js`; hidden sign-in windows; school requests through a hidden extranet page; tray, reminders, mini window, autostart, signed updater (`latest.json`); Linux dnf/zypper/apt package sources on GitHub Pages (`pages.yml`, `linux-repos.sh`). Standard style: the tab you leave no longer flashes a white line.
 - **1.12.2** Full-screen layout (side column with today + next exams), no solid header bars on picture styles, light animations with a toggle (`motion`, `data-motion=off`), logo setting (`themeLogo`), calmer Standard hero, Chrome Web Store link. Firefox (`IS_FIREFOX` in background.js): `openHidden` uses a background tab instead of a minimized window (Firefox on Linux shows new windows in front), and browser start refreshes without sign-in. Firefox signs in in a tab hidden with `tabs.hide` (permission `tabHide`, added by build-firefox.py). If Microsoft needs input, the hidden page is parked (`pendingLogin`) and never shown by itself; "Anmelden" (`openLogin`) reveals it, and it closes once the data is in. Pref `bgLogin` (default true) turns the background sign-in off in Chrome/Firefox (`quiet` in `doRefresh`). Android app and iPhone ignore it.
 - **1.12.1** Demo account on every platform, Chrome Web Store package without the development key, store pictures and privacy policy.
 - **1.12.0** New logo and brand (Bricolage Grotesque + Geist, red/ink/gold), Apple glass look, overview card at the top of every tab, absence budget, free rooms first, hideable next exam, much less text, privacy page on first start, encrypted device sync with short-code pairing, hardened sync server.
 - **1.10.1** Widget adapts to its height; fixed green Terminal widget fill.
 - **1.10.0** Every style has its own app layout and widget layout; tab icons.
 - **1.9.9** Sign-in runs behind the app; only shown when Microsoft needs input.
-- **1.9.8** Presses "WISS Office 365" automatically; fixed the non-reloading reload.
+- **1.9.8** Presses the extranet's Office 365 button automatically; fixed the non-reloading reload.
 - **1.9.7** Six new styles, style strip, mouse drag-to-scroll, phone tabs on one line.
 - **1.9.6** Sign-in after 30+ minutes away.
 - **1.9.5** Big Android performance fix, blurred email, safer `release.py`.
@@ -382,8 +375,7 @@ What keeps the old name on purpose (changing it breaks installs or updates): And
 
 - The user prefers plain, natural wording in all texts (no "AI-sounding" phrasing, no long dashes) in the app, READMEs and release notes.
 - App texts are German first; English comes from `i18n.js`. New German strings need an English entry.
-- After changing `chrome addon/`, rebuild all four platforms and run the Android + iPhone tests.
-- Deliver changes into `C:\Users\sever\Documents\Wiss-Stundenplan` and verify with checksums.
+- After changing `chrome addon/`, rebuild all four platforms and run the tests in `tests/`.
 - Keep the signing key out of everything: commits, zips, chats.
 
 

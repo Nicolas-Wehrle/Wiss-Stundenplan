@@ -28,7 +28,7 @@ Lesson and absence reminders also come when the app is closed. New grades show u
 
 ## How it works
 - The add-on's interface runs inside the app (`app/src/main/assets/web`).
-- The app serves it under `https://wiss.tocco.ch/__wissapp/`, so requests to the extranet use your login. Your login stays inside this app.
+- The app serves it under the extranet's own address (`/__wissapp/`), so requests to the extranet use your login. Your login stays inside this app.
 - If your login expired, the app signs you in again in the background. If Microsoft needs you, the top of the app says so and ↻ shows the sign-in.
 - Module descriptions from modulbaukasten.ch go through a small proxy inside the app (`/__wissapp/proxy`).
 - Your data is stored in the app's private storage and nowhere else.

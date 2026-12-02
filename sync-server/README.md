@@ -1,4 +1,4 @@
-# Encrypted WISS device sync
+# Encrypted device sync
 
 Server source is public and runs on Render. Only encrypted data goes into the separate private repository. No dependencies are installed: Node 22 or later supplies HTTP, crypto and fetch.
 
