@@ -40,10 +40,13 @@ export function createServer(store, { allowedOrigins = ['https://wiss.tocco.ch']
     const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(data == null ? undefined : JSON.stringify(data)); };
     try {
       if (!allowed) throw new HttpError(403, 'origin-denied');
-      const ip = trustProxy ? String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').pop().trim() : req.socket.remoteAddress;
+      const forwarded = trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : '';
+      const ip = forwarded || req.socket.remoteAddress || 'unknown';
       limit('ip:' + ip, 120);
-      if (req.url === '/health' && req.method === 'GET') return send(200, { ok: true });
-      if (req.url === '/privacy' && req.method === 'GET') return send(200, { content: 'Optional encrypted sync. We store a random ID, authentication hash, encrypted package, size and activity times. Hosting providers process IP addresses. School data and encryption keys are not uploaded. Deletion removes the active file after durable storage confirms it. Encrypted history may remain in GitHub backups; monthly history compaction is not a guarantee of physical erasure. Accounts expire after about 12 months without sync.' });
+      let pathname;
+      try { pathname = new URL(req.url || '/', 'http://localhost').pathname; } catch { throw new HttpError(400, 'invalid-url'); }
+      if (pathname === '/health' && req.method === 'GET') return send(200, { ok: true });
+      if (pathname === '/privacy' && req.method === 'GET') return send(200, { content: 'Optional encrypted sync. We store a random ID, authentication hash, encrypted package, size and activity times. Hosting providers process IP addresses. School data and encryption keys are not uploaded. Deletion removes the active file after durable storage confirms it. Encrypted history may remain in GitHub backups; monthly history compaction is not a guarantee of physical erasure. Accounts expire after about 12 months without sync.' });
       if (req.method === 'OPTIONS') {
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
@@ -51,14 +54,14 @@ export function createServer(store, { allowedOrigins = ['https://wiss.tocco.ch']
       }
       // One-time pickup of a linking package. No account auth: the 43-character pairing ID is derived
       // from the short code with PBKDF2, so guessing needs the code. Rate-limited per IP.
-      const pick = /^\/v1\/pairing\/([A-Za-z0-9_-]{43})$/.exec(req.url || '');
+      const pick = /^\/v1\/pairing\/([A-Za-z0-9_-]{43})$/.exec(pathname);
       if (pick) {
         if (req.method !== 'GET') throw new HttpError(405, 'method-not-allowed');
         limit('pair:' + ip, 10); sweepPairs();
         const entry = pairs.get(pick[1]); if (!entry) throw new HttpError(404, 'not-found');
         pairs.delete(pick[1]); return send(200, { blob: entry.blob });
       }
-      const match = /^\/v1\/accounts\/([A-Za-z0-9_-]{43})(\/pairing)?$/.exec(req.url || '');
+      const match = /^\/v1\/accounts\/([A-Za-z0-9_-]{43})(\/pairing)?$/.exec(pathname);
       if (!match || !idPattern.test(match[1])) throw new HttpError(404, 'not-found');
       const id = match[1], auth = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '');
       if (!auth) throw new HttpError(401, 'unauthorized');
@@ -69,13 +72,14 @@ export function createServer(store, { allowedOrigins = ['https://wiss.tocco.ch']
         const value = await body(req);
         if (!value || typeof value !== 'object' || Object.keys(value).sort().join(',') !== 'blob,pair' || !/^[A-Za-z0-9_-]{43}$/.test(value.pair)) throw new HttpError(400, 'invalid-package');
         validatePairBlob(value.blob);
-        await store.read(id, token);                                  // proves the account and token
+        await (store.verify ? store.verify(id, token) : store.read(id, token)); // proves the account and token
         sweepPairs();
         if (pairs.size >= PAIR_MAX) throw new HttpError(503, 'busy');
         if ([...pairs.values()].filter((x) => x.owner === id).length >= PAIR_PER_ACCOUNT) throw new HttpError(429, 'rate-limited');
         if (pairs.has(value.pair)) throw new HttpError(409, 'already-exists');
-        pairs.set(value.pair, { blob: value.blob, owner: id, exp: now() + PAIR_TTL });
-        return send(201, { expires: now() + PAIR_TTL });
+        const expires = now() + PAIR_TTL;
+        pairs.set(value.pair, { blob: value.blob, owner: id, exp: expires });
+        return send(201, { expires });
       }
       if (req.method === 'GET') return send(200, await store.read(id, token));
       if (req.method === 'DELETE') { await store.mutate({ kind: 'delete', id, token }, true); return send(204); }
@@ -100,13 +104,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const repo = new GitHubRepository({ repo: process.env.SYNC_DATA_REPO, token: process.env.GITHUB_TOKEN, branch: process.env.SYNC_DATA_BRANCH || 'main' });
   const store = new DurableStore(repo);
   await store.init(); await store.cleanup();
-  const server = createServer(store, { trustProxy: process.env.RENDER === 'true' });
+  const allowedOrigins = process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+  const server = createServer(store, { trustProxy: process.env.RENDER === 'true', ...(allowedOrigins ? { allowedOrigins } : {}) });
   server.listen(Number(process.env.PORT || 10000), '0.0.0.0', () => console.log('Encrypted sync service ready'));
   const cleanup = setInterval(() => store.cleanup().catch(() => console.error('Expiration cleanup failed')), 6 * 3600000);
   let stopping = false;
   const stop = async () => {
     if (stopping) return; stopping = true; clearInterval(cleanup);
-    server.close(); await store.close(); server.closeAllConnections();
+    await new Promise((resolve) => {
+      const force = setTimeout(() => { server.closeAllConnections(); resolve(); }, 10000);
+      force.unref?.();
+      server.close(() => { clearTimeout(force); resolve(); });
+      server.closeIdleConnections?.();
+    });
+    await store.close();
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

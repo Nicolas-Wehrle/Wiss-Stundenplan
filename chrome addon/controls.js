@@ -62,7 +62,9 @@
   function place(pop, anchor, minWidth) {
     const r = anchor.getBoundingClientRect();
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
-    pop.style.minWidth = Math.max(minWidth ? r.width : 0, 0) + 'px';
+    const maxW = Math.max(120, vw - 16);
+    pop.style.maxWidth = maxW + 'px';
+    pop.style.minWidth = Math.min(Math.max(minWidth ? r.width : 0, 0), maxW) + 'px';
     pop.style.left = '0px'; pop.style.top = '0px';
     const pw = pop.offsetWidth, ph = pop.offsetHeight;
     let left = Math.min(Math.max(8, r.left), vw - pw - 8);
@@ -119,9 +121,11 @@
       label.textContent = o ? o.textContent : '';
       label.classList.toggle('ph', !o || o.value === '' && sel.options.length > 1);
       btn.disabled = sel.disabled;
+      if (sel.disabled && open && open.anchor === btn) closePop(false);
     };
     sync();
     sel.addEventListener('change', sync);
+    new MutationObserver(sync).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'], characterData: true });
 
     btn.addEventListener('click', () => {
       if (open && open.anchor === btn) { closePop(true); return; }
@@ -204,9 +208,14 @@
     const label = el('span', 'dd-label');
     btn.append(icon(I_CAL), label);
     inp.after(btn);
-    const sync = () => { label.textContent = fmtDate(inp.value); };
+    const sync = () => {
+      label.textContent = fmtDate(inp.value);
+      btn.disabled = inp.disabled;
+      if (inp.disabled && open && open.anchor === btn) closePop(false);
+    };
     sync();
     inp.addEventListener('change', sync);
+    new MutationObserver(sync).observe(inp, { attributes: true, attributeFilter: ['disabled'] });
 
     btn.addEventListener('click', () => {
       if (open && open.anchor === btn) { closePop(true); return; }

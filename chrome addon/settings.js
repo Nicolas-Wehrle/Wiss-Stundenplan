@@ -32,7 +32,7 @@ function applyLook() {
   r.dataset.size = P('size');
   window.setLang(P('lang'));
   translateStatic();
-  try { localStorage.setItem(LOOK_KEY, JSON.stringify({ style, mode, acc, mono: P('mono'), corners: P('corners'), size: P('size'), lang: P('lang') })); } catch (e) {}
+  try { localStorage.setItem(LOOK_KEY, JSON.stringify({ style, mode, acc, mono: P('mono'), themeLogo: P('themeLogo'), corners: P('corners'), size: P('size'), lang: P('lang') })); } catch (e) {}
   if (typeof applyCustomTheme === 'function') { if (!themePreview) adoptSyncedTheme(); applyCustomTheme(); }
   tellBars();
 }
@@ -173,7 +173,7 @@ function renderSettings({ acc, ab, zp, user }) {
 
 // ---------- events ----------
 function parseVal(v) { return v === 'true' ? true : v === 'false' ? false : v !== '' && !isNaN(+v) && !/^#/.test(v) ? +v : v; }
-const LOOK_KEYS = ['style', 'theme', 'accent', 'mono', 'corners', 'size', 'lang', 'customTheme'];
+const LOOK_KEYS = ['style', 'theme', 'accent', 'mono', 'themeLogo', 'corners', 'size', 'lang', 'customTheme'];
 function prefChanged(k) {
   if (LOOK_KEYS.includes(k)) applyLook();
   if (k === 'foldPast') showPast = !P('foldPast');
@@ -199,7 +199,10 @@ document.addEventListener('click', (ev) => {
     for (const b of document.querySelectorAll('.set-nav button')) b.classList.toggle('on', b.dataset.sec === setSec);
   }
   else if (act === 'notif-test') { chrome.runtime.sendMessage({ type: 'testNotify' }).catch(() => {}); a.textContent = tr('Gesendet ✓'); }
-  else if (act === 'notif-perm') chrome.runtime.sendMessage({ type: 'notifPermission' }).catch(() => {});
+  else if (act === 'notif-perm') {
+    if (IS_APP_PAGE && globalThis.__wissApp && globalThis.__wissApp.requestPermission) globalThis.__wissApp.requestPermission();
+    else chrome.runtime.sendMessage({ type: 'notifPermission' }).catch(() => {});
+  }
   else if (act === 'sync-now') { chrome.runtime.sendMessage({ type: 'refresh', force: true }).catch(() => {}); a.textContent = tr('Läuft…'); }
   else if (act === 'export-notes') exportNotes(a);
   else if (act === 'update-check') {
@@ -226,11 +229,14 @@ window.addEventListener('app-permission', (e) => { window.__notifPerm = e.detail
 
 // highlight the category that is currently on screen
 document.addEventListener('scroll', () => {
+  if (!S.showSetup) return;
   const secs = document.querySelectorAll('.set-sec');
-  if (!secs.length) return;
-  const top = ($('view').getBoundingClientRect().top || 0) + 70;
+  const v = $('view');
+  if (!secs.length || !v) return;
+  const top = (v.getBoundingClientRect().top || 0) + 70;
   let cur = secs[0].dataset.sec;
-  for (const s of secs) if (s.getBoundingClientRect().top <= top) cur = s.dataset.sec;
+  if (v.scrollTop + v.clientHeight >= v.scrollHeight - 4) cur = secs[secs.length - 1].dataset.sec;
+  else for (const s of secs) if (s.getBoundingClientRect().top <= top) cur = s.dataset.sec;
   if (cur !== setSec) {
     setSec = cur;
     for (const b of document.querySelectorAll('.set-nav button')) b.classList.toggle('on', b.dataset.sec === setSec);

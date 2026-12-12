@@ -19,8 +19,9 @@
   }
   const random = (n) => b64(crypto.getRandomValues(new Uint8Array(n)));
   function endpoint(value) {
-    const u = new URL(value);
-    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.pathname !== '/' || !u.hostname.endsWith('.onrender.com')) fail('invalid-server');
+    let u;
+    try { u = new URL(value); } catch { fail('invalid-server'); }
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.pathname !== '/' || u.hostname.length <= 13 || !u.hostname.endsWith('.onrender.com')) fail('invalid-server');
     return u.origin;
   }
   async function derive(master) {
@@ -41,7 +42,9 @@
   async function parseRecovery(code) {
     const p = String(code).trim().split('.');
     if (p.length !== 4 || p[0] !== 'WISS1' || p[3] !== await checksum(p.slice(0, 3).join('.'))) fail('invalid-code');
-    const server = endpoint(dec.decode(unb64(p[1]))); await derive(p[2]);
+    let rawServer;
+    try { rawServer = dec.decode(unb64(p[1])); } catch { fail('invalid-code'); }
+    const server = endpoint(rawServer); await derive(p[2]);
     return { server, master: p[2] };
   }
   // ---- short-code device linking ----
@@ -72,10 +75,11 @@
   }
   async function pairOpen(code, blob) {
     const k = await pairKeys(code);
-    if (!plain(blob) || blob.format !== FORMAT) fail('invalid-package');
+    if (!plain(blob) || blob.format !== FORMAT || typeof blob.iv !== 'string' || typeof blob.data !== 'string') fail('invalid-package');
     let v;
     try { v = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv), additionalData: enc.encode('wiss-pair:' + k.id) }, k.key, unb64(blob.data)))); }
     catch { fail('invalid-code'); }
+    if (!plain(v)) fail('invalid-package');
     const server = endpoint(v.s); await derive(v.m);
     return { server, master: v.m };
   }
@@ -128,7 +132,7 @@
     for (const g of ['notes', 'examOverrides']) for (const [k, v] of Object.entries(s[g] || {}))
       if (safeKey(k) && validValue(g, k, v)) doc[g][k] = { at: 0, device: 'legacy', deleted: false, value: structuredClone(v) };
     const values = { ...Object.fromEntries(PREFS.filter((k) => own(s.prefs || {}, k)).map((k) => [k, s.prefs[k]])), zpRule: s.zpRule, abschluss: s.abschluss && { id: s.abschluss.id, name: s.abschluss.name } };
-    for (const [k, v] of Object.entries(values)) if (validValue('settings', k, v)) doc.settings[k] = { at: 0, device: 'legacy', deleted: false, value: v };
+    for (const [k, v] of Object.entries(values)) if (validValue('settings', k, v)) doc.settings[k] = { at: 0, device: 'legacy', deleted: false, value: structuredClone(v) };
     return validate(doc, false);
   }
   function materialize(doc, current) {
@@ -144,13 +148,13 @@
   async function encrypt(doc, keys) {
     validate(doc); const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('wiss-sync:1:' + keys.id) }, keys.aes, enc.encode(canonical(doc)));
-    // Avoid spreading a large payload onto the JS call stack.
-    let raw = ''; for (const x of new Uint8Array(data)) raw += String.fromCharCode(x);
-    return { format: FORMAT, iv: b64(iv), data: btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
+    return { format: FORMAT, iv: b64(iv), data: b64(new Uint8Array(data)) };
   }
   async function decrypt(blob, keys) {
-    if (!plain(blob) || blob.format !== FORMAT || typeof blob.data !== 'string' || blob.data.length > MAX_BYTES * 2) fail('invalid-package');
-    const iv = unb64(blob.iv); if (iv.length !== 12) fail('invalid-package');
+    if (!plain(blob) || blob.format !== FORMAT || typeof blob.iv !== 'string' || typeof blob.data !== 'string' || blob.data.length > MAX_BYTES * 2) fail('invalid-package');
+    let iv;
+    try { iv = unb64(blob.iv); } catch { fail('invalid-package'); }
+    if (iv.length !== 12) fail('invalid-package');
     try {
       const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('wiss-sync:1:' + keys.id) }, keys.aes, unb64(blob.data));
       return validate(JSON.parse(dec.decode(data)));

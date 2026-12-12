@@ -1,4 +1,5 @@
 // Recovery keys stay outside the ordinary UI state and are displayed only on request.
+const DEFAULT_SERVER = 'https://wiss-stundenplan-sync.onrender.com';
 let syncUI = { code: '', pair: null, error: '', busy: false, deleteArmed: false };
 const SYNC_ERRORS = {
   'invalid-code': 'Der Verbindungscode ist ungültig.', 'invalid-server': 'Bitte eine gültige Render-Adresse eingeben.',
@@ -17,6 +18,7 @@ const SYNC_ERRORS = {
 function renderDeviceSync() {
   if (S.demoMode) return `<p>${tr('Im Demokonto ist die Gerätesynchronisation deaktiviert.')}</p>`;
   queueMicrotask(drawSyncQR);
+  if (syncUI.pair && syncUI.pair.expires <= Date.now()) syncUI.pair = null;
   const cfg = S.deviceSync || {}, connected = cfg.status && cfg.status !== 'off';
   const statuses = { off: 'Aus', pending: 'Änderungen warten', syncing: 'Wird synchronisiert…', synced: 'Synchronisiert', error: 'Synchronisation fehlgeschlagen' };
   const btn = (act, text, cls = 'ghost') => `<button class="btn ${cls}" data-act="${act}" ${syncUI.busy ? 'disabled' : ''}>${tr(text)}</button>`;
@@ -41,7 +43,7 @@ function renderDeviceSync() {
         <div class="sync-joinrow"><input id="syncJoin" class="pair-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX">${btn('device-join', 'Verbinden', 'btn')}</div>
         <small>${tr('Dort unter Sync auf «Gerät hinzufügen» tippen.')}</small></div>
       ${err}
-      <details class="sync-more"><summary>${tr('Server')}</summary><label class="sync-label"><input id="syncServer" type="url" value="https://wiss-stundenplan-sync.onrender.com" autocomplete="off" aria-label="${tr('Sync-Server')}"></label></details>${privacy}`;
+      <details class="sync-more"><summary>${tr('Server')}</summary><label class="sync-label"><input id="syncServer" type="url" value="${DEFAULT_SERVER}" autocomplete="off" aria-label="${tr('Sync-Server')}"></label></details>${privacy}`;
   }
   const st = cfg.status === 'error' || error ? 'bad' : cfg.status === 'synced' ? 'ok' : 'busy';
   return `<div class="sync-status ${st}"><i></i><div><b>${tr(statuses[cfg.status] || 'Aus')}</b>${cfg.lastSuccess ? `<small>${tr('Zuletzt: {T}', { T: ago(cfg.lastSuccess) })}</small>` : ''}</div>
@@ -53,10 +55,10 @@ function renderDeviceSync() {
     <details class="sync-more" ${syncUI.deleteArmed ? 'open' : ''}><summary>${tr('Trennen oder löschen')}</summary><p class="shint" data-raw>${esc(cfg.server || '')}</p><div class="sync-actions">${btn('device-disconnect', 'Gerät trennen')}${btn(syncUI.deleteArmed ? 'device-delete-confirm' : 'device-delete', syncUI.deleteArmed ? 'Wirklich löschen?' : 'Daten löschen', 'danger')}</div></details>`;
 }
 function pairBlock() {
-  if (!syncUI.pair) return '';
-  const left = Math.max(0, Math.round((syncUI.pair.expires - Date.now()) / 60000));
+  if (!syncUI.pair || syncUI.pair.expires <= Date.now()) { syncUI.pair = null; return ''; }
+  const left = Math.max(1, Math.round((syncUI.pair.expires - Date.now()) / 60000));
   return `<div class="pair-card" role="status"><small>${tr('Auf dem neuen Gerät eingeben')}</small><div class="pair-code" data-raw>${esc(syncUI.pair.code)}</div>
-    <p class="shint">${tr('Gilt {M} Min., nur einmal.', { M: left || 1 })}</p>
+    <p class="shint">${tr('Gilt {M} Min., nur einmal.', { M: left })}</p>
     <div class="sync-actions"><button class="btn ghost" data-act="device-pair-copy">${tr('Kopieren')}</button><button class="btn ghost" data-act="device-pair-hide">${tr('Fertig')}</button></div></div>`;
 }
 function drawSyncQR() {
@@ -71,8 +73,10 @@ async function syncMessage(type, fields = {}) {
   return result;
 }
 function requestSyncPermission(server) {
-  const request = { origins: [WissSyncCore.endpoint(server) + '/*'] };
-  if (chrome.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions?.optional) request.data_collection = ['personalCommunications'];
+  const origin = WissSyncCore.endpoint(server) + '/*';
+  if (typeof chrome === 'undefined' || !chrome.permissions?.request) return Promise.resolve(true);
+  const request = { origins: [origin] };
+  if (chrome.runtime.getManifest?.().browser_specific_settings?.gecko?.data_collection_permissions?.optional) request.data_collection = ['personalCommunications'];
   return chrome.permissions.request(request);
 }
 document.addEventListener('click', (ev) => {
@@ -82,7 +86,8 @@ document.addEventListener('click', (ev) => {
   if (act === 'device-code-hide') { syncUI.code = ''; render(); return; }
   if (act === 'device-pair-hide') { syncUI.pair = null; render(); return; }
   if (act === 'device-pair-copy') { navigator.clipboard?.writeText(syncUI.pair?.code || '').catch(() => {}); a.textContent = tr('Kopiert'); return; }
-  const join = document.getElementById('syncJoin')?.value.trim(), server = document.getElementById('syncServer')?.value.trim();
+  if (act === 'device-code-copy') { navigator.clipboard?.writeText(syncUI.code || '').catch(() => {}); a.textContent = tr('Kopiert'); return; }
+  const join = document.getElementById('syncJoin')?.value.trim() || '', server = document.getElementById('syncServer')?.value.trim() || DEFAULT_SERVER;
   let perm;
   // The browser closes the popup while it asks for permission. Remember what was pressed,
   // so the background can finish the step once permission is given (no second click).
@@ -90,10 +95,13 @@ document.addEventListener('click', (ev) => {
   try {
     if (act === 'device-enable') { remember('enable', server); perm = requestSyncPermission(server); }
     if (act === 'device-join') {
-      if (WissSyncCore.isPairCode(join)) { const srv = server || 'https://wiss-stundenplan-sync.onrender.com'; remember('pair', srv, join); perm = requestSyncPermission(srv); }
+      if (WissSyncCore.isPairCode(join)) { remember('pair', server, join); perm = requestSyncPermission(server); }
       else {
-        const p = String(join).split('.'); if (p.length !== 4 || p[0] !== 'WISS1') throw new Error('invalid-code');
-        remember('join', '', join); perm = requestSyncPermission(new TextDecoder().decode(WissSyncCore.unb64(p[1])));
+        const p = join.split('.'); if (p.length !== 4 || p[0] !== 'WISS1') throw new Error('invalid-code');
+        let srv;
+        try { srv = WissSyncCore.endpoint(new TextDecoder('utf-8', { fatal: true }).decode(WissSyncCore.unb64(p[1]))); }
+        catch { throw new Error('invalid-code'); }
+        remember('join', '', join); perm = requestSyncPermission(srv);
       }
     }
   } catch (e) { syncUI.error = e.message; render(); return; }
@@ -103,7 +111,7 @@ document.addEventListener('click', (ev) => {
     try { await chrome.storage.session?.remove('syncIntent'); } catch (e) {}
     if (!granted) throw new Error('permission-denied');
     if (act === 'device-join' && WissSyncCore.isPairCode(join)) {
-      await syncMessage('deviceSyncPairJoin', { server: server || 'https://wiss-stundenplan-sync.onrender.com', code: join });
+      await syncMessage('deviceSyncPairJoin', { server, code: join });
     } else if (act === 'device-enable' || act === 'device-join') {
       const r = await syncMessage('deviceSyncConnect', act === 'device-join' ? { code: join } : { server }); syncUI.code = r.recovery || '';
     } else if (act === 'device-pair') {
@@ -112,7 +120,6 @@ document.addEventListener('click', (ev) => {
     else if (act === 'device-disconnect') { await syncMessage('deviceSyncDisconnect'); syncUI.code = ''; }
     else if (act === 'device-delete-confirm') { await syncMessage('deviceSyncDelete'); syncUI.code = ''; }
     else if (act === 'device-code') syncUI.code = (await syncMessage('deviceSyncRecovery')).recovery;
-    else if (act === 'device-code-copy') await navigator.clipboard.writeText(syncUI.code);
     else if (act === 'device-note-restore') {
       const c = S.syncConflicts?.[Number(a.dataset.index)]; if (c) await syncMessage('deviceSyncWrite', { patch: { notes: { [c.key]: c.value } } });
     }
@@ -131,7 +138,7 @@ document.addEventListener('click', (e) => { if (['setup-close', 'setup-done'].in
     await chrome.storage.session.remove('syncDone');
     if (syncDone.error) syncUI.error = syncDone.error;
     else if (syncDone.showRecovery) syncUI.code = (await syncMessage('deviceSyncRecovery')).recovery || '';
-    const open = () => { if (!document.getElementById('set-sync')) document.getElementById('btnSettings')?.click(); setTimeout(() => { render(); document.getElementById('set-sync')?.scrollIntoView({ block: 'start' }); }, 120); };
+    const open = () => { if (!document.getElementById('set-sync')) document.getElementById('btnSettings')?.click(); setTimeout(() => { if (typeof render === 'function') render(); document.getElementById('set-sync')?.scrollIntoView({ block: 'start' }); }, 120); };
     if (document.readyState === 'complete') setTimeout(open, 300); else addEventListener('load', () => setTimeout(open, 300));
   } catch (e) {}
 })();
