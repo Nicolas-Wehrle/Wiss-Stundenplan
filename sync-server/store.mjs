@@ -95,29 +95,45 @@ export class DurableStore {
     this.known = new Set(base.ids || base.records.keys()); this.refreshedAt = this.now();
   }
   async gate(id, token) {
-    if (!this.known) return;                                   // index not built (tests, startup failure): old path
+    if (!this.known) return null;                              // index not built (tests, startup failure): old path
     if (!this.known.has(id)) {
       // Another deployment may have created it: re-list at most once a minute, never per request.
       if (this.now() - this.refreshedAt >= 60000) await this.refreshIndex();
       if (!this.known.has(id)) throw new HttpError(404, 'not-found');
     }
+    let fetched = null;
+    if (!this.authCache.has(id) && this.repo.read) {
+      fetched = await this.repo.read(id);
+      if (!fetched) { this.remember(id, null); throw new HttpError(404, 'not-found'); }
+      this.remember(id, fetched);
+    }
     if (this.authCache.has(id)) authorized({ auth: this.authCache.get(id) }, token);
+    return fetched;
   }
   remember(id, record) {
     if (!this.known) return;
     if (record) { this.known.add(id); this.authCache.set(id, record.auth); }
     else { this.known.delete(id); this.authCache.delete(id); }
   }
-  async read(id, token) {
-    await this.gate(id, token);
+  async lookup(id, token) {
+    const gated = await this.gate(id, token);
     // Never serve cached data as authoritative: a second deployment may have written or deleted it.
-    const record = this.repo.read ? await this.repo.read(id) : (await this.repo.load()).records.get(id);
+    const record = gated || (this.repo.read ? await this.repo.read(id) : (await this.repo.load()).records.get(id));
     if (!record) this.remember(id, null);
     authorized(record, token);
     this.remember(id, record);
     if (this.expired(record)) throw new HttpError(404, 'not-found');
+    return record;
+  }
+  async verify(id, token) {
+    await this.lookup(id, token);
+  }
+  async read(id, token) {
+    const record = await this.lookup(id, token);
     // Activity only needs a daily durable touch; failed touches are retried next time.
-    if (this.now() - record.seen > 86400000) await this.mutate({ kind: 'touch', id, token });
+    if (!this.closed && this.now() - record.seen > 86400000) {
+      this.mutate({ kind: 'touch', id, token }).catch(() => {});
+    }
     return { v: record.v, updated: record.updated, blob: record.blob };
   }
   expired(r) { return this.now() - r.seen >= 365 * 86400000; }
@@ -184,7 +200,11 @@ export class DurableStore {
           return;
         }
         throw new HttpError(503, 'storage-busy');
-      } catch (e) { for (const item of batch) item.reject(new HttpError(e.status === 409 ? 503 : e.status || 503, 'storage-unavailable')); }
+      } catch (e) {
+        const status = e.status === 409 ? 503 : e.status || 503;
+        const code = e.status && e.status !== 409 ? e.message : 'storage-unavailable';
+        for (const item of batch) item.reject(new HttpError(status, code));
+      }
     })();
     try { await this.worker; } finally { this.worker = null; }
     if (this.pending.length && this.closed) return this.flush();

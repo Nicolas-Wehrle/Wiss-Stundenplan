@@ -11,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 // assigning it to the element directly. Parsed nodes never run scripts.
 const parser = new DOMParser();
 function setHTML(el, html) {
+  if (!el) return;
   // nothing changed (a refresh with the same data): keep the page as it is, no parsing, no layout
   const key = (document.documentElement.lang || '') + '|' + html;
   if (el.__html === key && el.childNodes.length) return;
@@ -39,7 +40,7 @@ function setPref(k, v) {
 }
 let D = null;            // derived data (modules, exams, vacations…)
 let weekOffset = null;   // set after first load
-let roomState = { date: null, minute: null, building: null, sel: null, cache: {}, loading: false, err: null };
+let roomState = { date: null, minute: null, building: null, sel: null, cache: {}, loading: false, loadingKey: null, err: null };
 
 // =====================================================================
 // Dates (everything shown in Zurich time)
@@ -340,7 +341,7 @@ function openUrl(url) {
   if (!url) return;
   if (globalThis.__wissApp && globalThis.__wissApp.openExternal) globalThis.__wissApp.openExternal(url);
   else if (hasChrome && chrome.tabs && chrome.tabs.create && !window.__wissIOS) chrome.tabs.create({ url });
-  else window.open(url, '_blank');
+  else window.open(url, '_blank', 'noopener');
 }
 function startUpdate() {
   const u = S.updateInfo || {};
@@ -391,7 +392,7 @@ function nowCard() {
   const l = cur || nxt;
   if (!l) return '';
   const s = new Date(l.start), e = new Date(l.end);
-  const { num, name } = splitLabel(l.label);
+  const { name } = splitLabel(l.label);
   let kicker, bar = '';
   if (cur) {
     const pct = Math.min(100, Math.max(0, ((now - s) / (e - s)) * 100));
@@ -536,14 +537,14 @@ function foldPast(days, grid) {
   if (weekOffset !== 0 || grid) return { days, bar: '' };   // big screen: always the full week
   const tk = todayKey(), now = Date.now();
   const pastDays = days.filter((d) => d.key < tk);
-  const todayDone = grid ? [] : (days.find((d) => d.key === tk)?.lessons || []).filter((l) => new Date(l.end) < now);
+  const todayDone = (days.find((d) => d.key === tk)?.lessons || []).filter((l) => new Date(l.end) < now);
   const n = pastDays.reduce((x, d) => x + d.lessons.length, 0) + todayDone.length;
   const shownPastDays = pastDays.filter((d) => d.lessons.length || d.hol);
   if (!n && !shownPastDays.length) return { days, bar: '' };
   const label = pastDays.length ? (pastDays.length === 1 ? WD[dow(pastDays[0].key)] : `${WDS[dow(pastDays[0].key)]}–${WDS[dow(pastDays[pastDays.length - 1].key)]}`) + (todayDone.length ? ' + heute' : '') : 'heute';
   const bar = pastToggle(n, label);
   if (showPast) return { days, bar };
-  const left = days.filter((d) => d.key >= tk).map((d) => d.key === tk && !grid ? { ...d, lessons: d.lessons.filter((l) => new Date(l.end) >= now), doneCount: todayDone.length } : d);
+  const left = days.filter((d) => d.key >= tk).map((d) => d.key === tk ? { ...d, lessons: d.lessons.filter((l) => new Date(l.end) >= now), doneCount: todayDone.length } : d);
   return { days: left, bar };
 }
 
@@ -586,7 +587,7 @@ function renderExams() {
   let h = '';
   const nx = up[0];
   if (nx) {
-    const n = daysBetween(tk, nx.day), { num, name } = splitLabel(nx.module.label);
+    const n = daysBetween(tk, nx.day), { name } = splitLabel(nx.module.label);
     h += `<div class="card xhero hero" data-lid="${nx.lesson.id}" style="${sv(nx.module.label)}">
       <div class="xcount"><b>${n}</b><small>${n === 1 ? tr('Tag') : tr('Tage')}</small></div>
       <div class="xhm"><div class="kicker">${tr('Nächste Prüfung')} ${xtag(nx)}</div><div class="title">${esc(name)}</div>
@@ -611,9 +612,9 @@ function renderExams() {
 // What is still needed in a module: weights of the missing exams and the grade required
 // there to reach a target (taking the rounding of the final module grade into account).
 function gradeCalc(g) {
-  const W = g.exams.reduce((a, x) => a + (+x.weight || 0), 0) || 100;
-  const got = g.exams.filter((x) => x.grade != null);
-  const missing = g.exams.filter((x) => x.grade == null);
+  const exams = g.exams || [];
+  const W = exams.reduce((a, x) => a + (+x.weight || 0), 0) || 100;
+  const got = exams.filter((x) => x.grade != null);
   const wGot = got.reduce((a, x) => a + (+x.weight || 0), 0);
   const sum = got.reduce((a, x) => a + +x.grade * (+x.weight || 0), 0);
   const part = wGot ? sum / wGot : null;
@@ -627,7 +628,7 @@ function gradeCalc(g) {
     return Math.max(1, Math.ceil(n * 10 - 1e-9) / 10);
   };
   const max = rest > 0 ? (sum + 6 * rest) / W : part;
-  return { W, wGot, rest, part, missing, needFor, max: Math.round(max * 100) / 100 };
+  return { W, wGot, rest, part, needFor, max: Math.round(max * 100) / 100 };
 }
 
 // Average over the school year: every finished module at its last lesson day, plus the running average.
@@ -690,9 +691,10 @@ function renderGrades() {
   h += gradeTrend();
 
   const card = (g) => {
+    const exams = g.exams || [];
     const c = gradeCalc(g);
     let need = '';
-    if (g.grade == null && c.rest > 0 && g.exams.length) {
+    if (g.grade == null && c.rest > 0 && exams.length) {
       const tgt = P('targetGrade');
       const row = [4, 4.5, 5, 5.5, 6].map((T) => {
         const n = c.needFor(T);
@@ -700,7 +702,6 @@ function renderGrades() {
         return `<span class="nt ${T === tgt ? 'on' : ''} ${n == null ? 'no' : n > 5.5 ? 'hard' : ''}" title="${esc(tr('für eine {T} im Modul', { T: fmtG(T) }))}"><small>${fmtG(T)}</small><b>${txt}</b></span>`;
       }).join('');
       const nT = c.needFor(tgt);
-      const restLab = c.missing.map((x) => x.label).join(' + ') || tr('Rest');
       need = `<div class="calc"><div class="need">${nT == null
         ? tr('Eine {T} geht nicht mehr, höchstens noch eine {M}.', { T: fmtG(tgt), M: fmtG(c.max) })
         : tr('Für eine {T} brauchst du noch eine {N}', { T: `<b>${fmtG(tgt)}</b>`, N: `<b class="gval ${nT > 5.5 ? 'bad' : ''}">${nT <= 1 ? '1' : fmtG(nT)}</b>` })}</div>
@@ -711,9 +712,9 @@ function renderGrades() {
     return `<div class="card gmod" style="${sv(g.label)}" ${lid ? `data-lid="${lid}"` : ''}>
       <div class="h"><div><div class="t">${num ? `<span class="badge">${esc(num)}</span> ` : ''}${esc(name)}</div>${g.part && g.part !== name ? `<div class="muted" style="font-size:12px">${esc(g.part)}</div>` : ''}</div>
       <div class="gbig ${gradeCls(g.grade)}">${g.grade != null ? fmtG(+g.grade) : c.part != null ? `<span class="muted" style="font-size:13px">~${fmtG(Math.round(c.part * 10) / 10)}</span>` : `<span class="muted" style="font-size:13px">${tr('offen')}</span>`}</div></div>
-      <div class="gparts">${g.exams.map((x) => `<span class="gpart"><span class="xtag ${examKind(x.label)}">${esc(x.label)}</span><span class="w">${x.weight ?? ''}%</span><span class="gval ${gradeCls(x.grade)}">${fmtG(x.grade)}</span></span>`).join('')}</div>${need}</div>`;
+      <div class="gparts">${exams.map((x) => `<span class="gpart"><span class="xtag ${examKind(x.label)}">${esc(x.label)}</span><span class="w">${x.weight ?? ''}%</span><span class="gval ${gradeCls(x.grade)}">${fmtG(x.grade)}</span></span>`).join('')}</div>${need}</div>`;
   };
-  const openList = open.filter((g) => { const k = g.event + g.part; if (seen.has(k)) return false; seen.add(k); return true; });
+  const openList = open.filter((g) => { const k = `${g.event || g.label}|${g.part || ''}`; if (seen.has(k)) return false; seen.add(k); return true; });
   // the modules you have class in next come first, the rest is folded away
   const nextOf = (g) => { const l = D.mods.get(g.event)?.lessons.find((x) => new Date(x.end) > Date.now()); return l ? new Date(l.start).getTime() : Infinity; };
   openList.sort((a, b) => nextOf(a) - nextOf(b));
@@ -781,7 +782,7 @@ function renderAllModules() {
     const running = years[y].some((n) => statusOf(n).s === 'run');
     const nDone = years[y].filter((n) => statusOf(n).s === 'done').length;
     h += `<details class="mgroup" ${running ? 'open' : ''}><summary class="mgh">${esc(y)} <small>${nDone}/${years[y].length}</small></summary>`;
-    for (const n of years[y].sort((a, b) => a - b)) {
+    for (const n of years[y].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }))) {
       const mi = MODS[n], st = statusOf(n);
       const uk = /üK/.test(mi.ort), wahl = /Wahl/i.test(mi.typ);
       const lid = info[n] && info[n].ev ? (D.mods.get(info[n].ev)?.lessons.find((l) => l._day >= tk) || D.mods.get(info[n].ev)?.lessons.slice(-1)[0])?.id : null;
@@ -828,7 +829,10 @@ function deadline(a) {
   const left = Math.ceil((end - Date.now()) / 86400000);
   return { end, left, open: left > 0 };
 }
-function absenceOf(lessonId) { return (S.absences || []).find((a) => a.lesson === lessonId) || null; }
+function absenceOf(lessonId) {
+  const key = String(lessonId);
+  return (S.absences || []).find((a) => String(a.lesson) === key) || null;
+}
 function absTag(a) {
   if (!a) return '';
   const i = absInfo(a.status);
@@ -889,12 +893,11 @@ function renderHeat(A) {
   const rows = keys.some((k) => dow(k) === 5) ? 6 : 5;   // Mo–Fr (Sa only if there ever was Saturday class)
   const lk = D.lessons.map((l) => l._day).sort();
   const firstL = lk[0] || today, lastL = lk[lk.length - 1] || today;
-  const vacOf = (k) => (D.vacations || []).find((v) => k >= v.start && k <= v.end) || null;
   // what a day without lessons is: weekend, holiday, vacation, free (no school that weekday) or simply no data
   const offDay = (k) => {
     if (dow(k) >= 5) return { c: 'h-free', t: 'Wochenende' };
     const hol = holidayOf(k); if (hol) return { c: 'h-hol', t: hol };
-    const v = vacOf(k); if (v) return { c: 'h-vac', t: v.name };
+    const v = vacationOf(k); if (v) return { c: 'h-vac', t: v.name };
     if (k < firstL) return { c: 'h-nod', t: 'Keine Daten (vor deinem Stundenplan-Zeitraum)' };
     if (k > lastL) return { c: 'h-nod', t: 'Noch kein Stundenplan' };
     return { c: 'h-free', t: 'Kein Unterricht' };
@@ -976,8 +979,6 @@ function renderAbsences() {
   const semOf = (abbr) => { const m = String(abbr).match(/-S(\d+)(?:-|$)/); return m ? +m[1] : 0; };
   const sems = M.filter((m) => m.type === 'Semester').sort((a, b) => semOf(b.abbr) - semOf(a.abbr));
   const cur = sems[0];
-  const unexc = A.filter((a) => a.status === 'absent_unexcused');
-  const exc = A.filter((a) => a.status === 'absent_excused');
   const sum = (list) => list.reduce((x, a) => x + (+a.missed || 0), 0);
   const rateCls = (r, min) => r == null ? '' : r < min ? 'bad' : r < min + 3 ? 'warn' : 'good';
   const openAct = A.filter((a) => needsAction(a) && deadline(a).open).sort((a, b) => deadline(a).end - deadline(b).end);
@@ -992,7 +993,6 @@ function renderAbsences() {
     <div class="card"><div class="k">Zu entschuldigen</div><div class="v ${openAct.length ? 'gval warn' : 'gval good'}">${openAct.length || '✓'}</div></div>
     <div class="card"><div class="k">Abwesend</div><div class="v">${A.length}</div></div>
     <div class="card"><div class="k">Anwesenheit</div><div class="v gval ${cur ? rateCls(cur.semRate, cur.min || 90) : ''}">${cur && cur.semRate != null ? cur.semRate + ' %' : '–'}</div></div></div>`;
-
 
   h += absenceBudget(cur ? M.filter((m) => m.type !== 'Semester' && semOf(m.abbr) === semOf(cur.abbr) && m.total > 0 && m.label) : []);
   h += `<div class="section-title">Übersicht</div>` + renderHeat(A);
@@ -1009,16 +1009,7 @@ function renderAbsences() {
     for (const m of mods) {
       const min = m.min || 90, rate = m.rate ?? 100;
       const { num, name } = splitLabel(m.label);
-      const future = D.lessons.filter((l) => l._ev === m.event && new Date(l.start) > now);
-      const F = future.reduce((x, l) => x + lessonsOf((new Date(l.end) - new Date(l.start)) / 60000), 0);
-      let extra = '';
-      if (false) {
-        const endRate = Math.round(((m.actual || 0) + F) / ((m.total || 0) + F) * 100);
-        const buffer = Math.floor((m.actual || 0) + F - (min / 100) * ((m.total || 0) + F));
-        extra = `<div class="need">${tr('Noch {F} Lekt. geplant · am Ende max. {R}', { F, R: `<b class="gval ${rateCls(endRate, min)}">${endRate} %</b>` })} · ${buffer >= 0 ? tr('noch {B} Lekt. Puffer', { B: `<b>${buffer}</b>` }) : `<b class="gval bad">${tr('Minimum nicht mehr erreichbar')}</b>`}</div>`;
-      } else if (rate < min) {
-        extra = `<div class="need"><b class="gval bad">Unter der Mindestanwesenheit</b> (${min} %)</div>`;
-      }
+      const extra = rate < min ? `<div class="need"><b class="gval bad">Unter der Mindestanwesenheit</b> (${min} %)</div>` : '';
       const lid = (D.mods.get(m.event)?.lessons.find((l) => new Date(l.end) > now) || D.mods.get(m.event)?.lessons.slice(-1)[0])?.id;
       body += `<div class="card gmod amod" style="${sv(m.label)}" ${lid ? `data-lid="${lid}"` : ''}>
         <div class="h"><div class="t">${num ? `<span class="badge">${esc(num)}</span> ` : ''}${esc(name)}</div>
@@ -1042,11 +1033,11 @@ function absenceBudget(mods) {
     const F = future.reduce((x, l) => x + lessonsOf((new Date(l.end) - new Date(l.start)) / 60000), 0);
     if (!F) continue;
     const total = (m.total || 0) + F, can = Math.floor((m.actual || 0) + F - (min / 100) * total);
-    rows.push({ m, F, can, total, min });
+    rows.push({ m, can, total, min });
   }
   if (!rows.length) return '';
   rows.sort((a, b) => a.can - b.can);
-  const html = rows.slice(0, 6).map(({ m, F, can, total, min }) => {
+  const html = rows.slice(0, 6).map(({ m, can, total, min }) => {
     const { num, name } = splitLabel(m.label);
     const allowed = Math.floor(total * (1 - min / 100)), used = Math.max(0, allowed - Math.max(0, can));
     const cls = can < 0 ? 'bad' : can <= 1 ? 'warn' : 'good';
@@ -1070,7 +1061,7 @@ function absRow(a, withDeadline) {
     dl = `<span class="muted">Frist abgelaufen</span>`;
   }
   const old = !withDeadline && needsAction(a) && !deadline(a).open;
-  const inTimetable = D.lessons.some((l) => l.id === a.lesson);
+  const inTimetable = D.lessons.some((l) => String(l.id) === String(a.lesson));
   return `<div class="card xrow arow ${old ? 'old' : i.cls}" ${inTimetable ? `data-lid="${a.lesson}"` : ''} style="${sv(a.label)}">
     <div class="xdate"><small>${WDS[dow(k)]}</small><b>${d.getUTCDate()}</b><small>${MON[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}</small></div>
     <div class="xmain"><div class="t">${esc(name)}</div>
@@ -1090,17 +1081,26 @@ function myBuilding() {
 async function loadRoomDay(k, force) {
   const c = roomState.cache[k];
   if (c && !force && Date.now() - c.ts < 5 * 60 * 1000) return;
-  if (!hasChrome) return;
-  roomState.loading = true; roomState.err = null; render();
+  if (!hasChrome) {
+    roomState.err = 'Raumbelegung nur in der Erweiterung verfügbar';
+    render();
+    return;
+  }
+  roomState.loading = true; roomState.loadingKey = k; roomState.err = null; render();
   try {
     const res = await chrome.runtime.sendMessage({ type: 'roomDay', from: `${k} 00:00`, to: `${keyAdd(k, 1)} 00:00` });
     if (res && res.bookings) {
       roomState.cache[k] = { ts: Date.now(), bookings: res.bookings };
       const keep = Object.fromEntries(Object.entries(roomState.cache).sort((a, b) => b[1].ts - a[1].ts).slice(0, 7));
       chrome.storage.local.set({ roomCache: keep });
-    } else roomState.err = res && res.error === 'needsLogin' ? 'Anmeldung nötig' : (res && res.error) || 'Fehler';
-  } catch (e) { roomState.err = String(e.message || e); }
-  roomState.loading = false; render();
+    } else if (roomState.date === k) {
+      roomState.err = res && res.error === 'needsLogin' ? 'Anmeldung nötig' : (res && res.error) || 'Fehler';
+    }
+  } catch (e) {
+    if (roomState.date === k) roomState.err = String(e.message || e);
+  }
+  if (roomState.loadingKey === k) { roomState.loading = false; roomState.loadingKey = null; }
+  render();
 }
 function floorSort(f) { if (!f) return 99; if (/^EG/i.test(f)) return 0; if (/^UG/i.test(f)) return -1; const m = f.match(/(\d+)/); return m ? +m[1] : 50; }
 
@@ -1202,7 +1202,6 @@ function renderRooms() {
   if (!cache && !roomState.loading && !roomState.err) setTimeout(() => loadRoomDay(k), 0);
 
   const buildings = [...new Set((S.rooms || []).map((r) => r.building).filter((b) => b && !/online|extern/i.test(b)))].sort();
-  const dayStart = new Date(`${k}T00:00:00`);
   // minute → absolute ms in Zurich (assume same offset as noon of that day)
   const noon = new Date(k + 'T12:00:00Z');
   const offsetMin = mod(noon) - 12 * 60;
@@ -1221,7 +1220,7 @@ function renderRooms() {
   ${timePicker(k, hhmm)}<div id="roomsBody">`;
 
   if (roomState.err) h += `<div class="banner" style="margin:10px 0 0"><p>Räume konnten nicht geladen werden: ${esc(roomState.err)}</p></div>`;
-  if (!cache) return h + `<div class="empty">${roomState.loading ? 'Lade Raumbelegung…' : ''}</div>`;
+  if (!cache) return h + `<div class="empty">${roomState.loading ? 'Lade Raumbelegung…' : ''}</div></div>`;
 
   const bookings = cache.bookings;
   const rooms = (S.rooms || []).filter((r) => r.building === roomState.building && r.active);
@@ -1280,7 +1279,7 @@ function renderRooms() {
     }
     h += `</div>`;
   }
-  return h;
+  return h + `</div>`;
 }
 
 // =====================================================================
@@ -1339,7 +1338,7 @@ function openSheet(lid) {
       <h4>Meine Notizen</h4>
       <textarea id="noteBox" placeholder="z.B. Laptop mitnehmen, Kapitel 3 lernen…">${esc(S.notes[l.id] || '')}</textarea>
       <div class="saved" id="savedMsg"></div>
-      ${gr.some((g) => g.exams.length) ? `<h4>Noten</h4><div class="chips">${gr.map((g) => g.exams.map((x) => `<span class="xtag ${examKind(x.label)}">${esc(x.label)} ${x.weight ?? ''}%: ${fmtG(x.grade)}</span>`).join(' ')).join(' ')}</div>` : ''}
+      ${gr.some((g) => (g.exams || []).length) ? `<h4>Noten</h4><div class="chips">${gr.map((g) => (g.exams || []).map((x) => `<span class="xtag ${examKind(x.label)}">${esc(x.label)} ${x.weight ?? ''}%: ${fmtG(x.grade)}</span>`).join(' ')).join(' ')}</div>` : ''}
       <h4>Prüfung in dieser Lektion ${xs.some((x) => x.est) ? '<small>geschätzt</small>' : ''}</h4>
       <div class="chips">
         <button class="chip ${ov && !ov.length ? 'on' : ''}" data-act="exam" data-lab="">Keine</button>
@@ -1393,7 +1392,8 @@ function tipFor(el) {
       ${bs.length ? bs.map((b) => `<div class="r">${hm(new Date(b.start))}–${hm(new Date(b.end))} ${mine.has(b.id) ? '· <b>Du</b>' : b.label ? '· ' + esc(splitLabel(b.label).name) : '· belegt'}</div>`).join('') : 'Ganzer Tag frei'}`;
   }
   if (el.dataset.tipBooking) {
-    const b = JSON.parse(el.dataset.tipBooking);
+    let b;
+    try { b = JSON.parse(el.dataset.tipBooking); } catch (e) { return ''; }
     return `<b>${hm(new Date(b.s))}–${hm(new Date(b.e))}</b><div class="r">${b.mine ? 'Deine Lektion: ' + esc(splitLabel(b.l).name) : b.l ? esc(b.l) : 'Andere Klasse (Details nicht sichtbar)'}</div>`;
   }
   return '';
@@ -1619,7 +1619,7 @@ function render() {
   const setup = hasChrome && (!S.setupDone || S.showSetup);
   $('tabs').hidden = setup;
   if (setup) setHTML($('banner'), '');
-  setHTML(v, setup ? ((!S.setupDone && !S.privacyOk) || S.showPrivacy ? renderPrivacy() : renderSetup()) : S.tab === 'week' ? renderWeek() : S.tab === 'exams' ? renderExams() : S.tab === 'grades' ? renderGrades() : S.tab === 'absences' ? renderAbsences() : renderRooms() + '</div>');
+  setHTML(v, setup ? ((!S.setupDone && !S.privacyOk) || S.showPrivacy ? renderPrivacy() : renderSetup()) : S.tab === 'week' ? renderWeek() : S.tab === 'exams' ? renderExams() : S.tab === 'grades' ? renderGrades() : S.tab === 'absences' ? renderAbsences() : renderRooms());
   document.body.dataset.tab = setup ? 'settings' : S.tab;
 
   v.scrollTop = scroll;
@@ -1632,7 +1632,7 @@ function render() {
   const hs = $('heatScroll');
   if (hs) {
     // squares grow to fill the card (min 12 px → scrolls on small screens, max 22 px)
-    const heat = hs.firstElementChild, weeks = heat.children.length - 1;
+    const heat = hs.firstElementChild, weeks = Math.max(1, heat.children.length - 1);
     const cs = Math.max(MOBILE ? 14 : 12, Math.min(26, Math.floor((hs.clientWidth - 24) / weeks - 3)));
     heat.style.setProperty('--cs', cs + 'px');
     heat.classList.toggle('fit', heat.scrollWidth <= hs.clientWidth);
@@ -1646,11 +1646,16 @@ function render() {
 }
 
 function persist(obj) {
-  if (!hasChrome) return Promise.resolve();
+  if (!hasChrome) return Promise.resolve(true);
   return chrome.runtime.sendMessage({ type: 'deviceSyncWrite', patch: obj }).then((r) => {
     if (!r || r.error) throw new Error(r?.error || 'save-failed');
     return true;
-  }).catch(() => { const el = $('savedMsg'); if (el) el.textContent = tr('Speichern fehlgeschlagen'); return false; });
+  }).catch(() => {
+    const el = $('savedMsg');
+    if (el) el.textContent = tr('Speichern fehlgeschlagen');
+    else toast(tr('Speichern fehlgeschlagen'));
+    return false;
+  });
 }
 
 document.addEventListener('click', (ev) => {
@@ -1669,7 +1674,7 @@ document.addEventListener('click', (ev) => {
     else if (act === 'next') { weekOffset++; render(); }
     else if (act === 'today') { weekOffset = 0; showPast = !P('foldPast'); render(); }
     else if (act === 'demo-start' || act === 'demo-exit') {
-      chrome.runtime.sendMessage({ type: act === 'demo-start' ? 'demoStart' : 'demoExit' }).then(r => { if (r?.error) toast(r.error); else location.reload(); });
+      chrome.runtime.sendMessage({ type: act === 'demo-start' ? 'demoStart' : 'demoExit' }).then((r) => { if (r?.error) toast(r.error); else location.reload(); });
     }
     else if (act === 'login') { setupState.loginOpened = true; chrome.runtime.sendMessage({ type: 'openLogin' }); render(); }
     else if (act === 'teachers') { chrome.runtime.sendMessage({ type: 'learnTeachers' }).catch(() => {}); a.textContent = 'Läuft im Hintergrund (~30 s)…'; a.disabled = true; }
@@ -1696,7 +1701,7 @@ document.addEventListener('click', (ev) => {
     else if (act === 'close') closeSheet();
     else if (act === 'openl') openSheet(a.dataset.lid);
     else if (act === 'update-go') { startUpdate(); if (PLATFORM === 'android' || PLATFORM === 'desktop') { a.textContent = tr('Lädt…'); a.disabled = true; } }
-    else if (act === 'update-later') { setPref('updateDismissed', S.updateInfo.latest); renderStatus(); }
+    else if (act === 'update-later') { if (S.updateInfo?.latest) setPref('updateDismissed', S.updateInfo.latest); renderStatus(); }
     else if (act === 'togglepast') { showPast = !showPast; render(); }
     else if (act === 'hday') { heatSel = a.dataset.k; render(); }
     else if (act === 'stab') {
@@ -1706,10 +1711,12 @@ document.addEventListener('click', (ev) => {
     }
     else if (act === 'exam' || act === 'exam-reset') {
       const lid = $('sheet').dataset.sheetLid;
+      const lesson = D.lessons.find((l) => l.id === lid);
+      if (!lesson) return;
       if (act === 'exam-reset') delete S.examOverrides[lid];
       else {
         const lab = a.dataset.lab;
-        const cur = S.examOverrides[lid] || examsOf(D.lessons.find((l) => l.id === lid)).map((x) => x.label);
+        const cur = S.examOverrides[lid] || examsOf(lesson).map((x) => x.label);
         S.examOverrides[lid] = !lab ? [] : cur.includes(lab) ? cur.filter((x) => x !== lab) : [...cur, lab];
       }
       persist({ examOverrides: { [lid]: S.examOverrides[lid] ?? null } });
@@ -1755,17 +1762,18 @@ document.addEventListener('input', (ev) => {
 let roomBodyQueued = false;
 function updateRoomsBody() {
   const body = $('roomsBody'); if (!body || S.tab !== 'rooms') return;
-  const doc = parser.parseFromString('<!doctype html><body>' + renderRooms() + '</div>', 'text/html');
+  const doc = parser.parseFromString('<!doctype html><body>' + renderRooms(), 'text/html');
   const fresh = doc.getElementById('roomsBody'); if (!fresh) return;
   body.replaceChildren(...fresh.childNodes);
   if (window.translateDom) translateDom(body);
   $('view').__html = '';   // the next full render must draw again
 }
 document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.target.matches('textarea, input, select') || e.target.isContentEditable) return;
   if (e.key === 'Escape' && !$('sheetWrap').hidden) closeSheet();
-  if (S.tab === 'week' && e.key === 'ArrowLeft') { weekOffset--; render(); }
-  if (S.tab === 'week' && e.key === 'ArrowRight') { weekOffset++; render(); }
+  const inSetup = hasChrome && (!S.setupDone || S.showSetup);
+  if (!inSetup && S.tab === 'week' && e.key === 'ArrowLeft') { weekOffset--; render(); }
+  if (!inSetup && S.tab === 'week' && e.key === 'ArrowRight') { weekOffset++; render(); }
 });
 // ↻ is the only thing that may show a sign-in page: one that waits hidden, or a new one if needed
 $('btnRefresh').onclick = () => { if (hasChrome) chrome.runtime.sendMessage({ type: 'refresh', force: true, interactive: true }).catch(() => {}); if (S.tab === 'rooms') loadRoomDay(roomState.date, true); };
@@ -1799,6 +1807,7 @@ async function load() {
     showPast = !P('foldPast');
     const st = P('startTab');
     if (st && st !== 'last') S.tab = st;
+    else if (s.uiTab) S.tab = s.uiTab;
     const h = location.hash.slice(1); if (['week', 'exams', 'grades', 'absences', 'rooms'].includes(h)) S.tab = h;
   }
   MODS = s.modules && Object.keys(s.modules).length ? s.modules
@@ -1809,7 +1818,6 @@ async function load() {
 }
 
 if (hasChrome) {
-  chrome.storage.local.get(['uiTab', 'prefs']).then(({ uiTab, prefs }) => { if (uiTab && (!prefs || !prefs.startTab || prefs.startTab === 'last')) S.tab = uiTab; });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.lastAttempt) S.lastAttempt = changes.lastAttempt.newValue;
