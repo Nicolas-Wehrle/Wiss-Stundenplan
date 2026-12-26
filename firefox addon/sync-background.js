@@ -13,22 +13,29 @@
     storage: browser.storage.local,
     vault: globalThis.__wissSyncVault,
     permission,
-    onApprenticeship: (degree) => browser.runtime.sendMessage({ type: 'mbkLoad', id: degree.id, extraNums: [] }),
+    onApprenticeship: (degree) => browser.runtime.sendMessage({ type: 'mbkLoad', id: degree.id, extraNums: [] }).catch(() => {}),
     schedule: (delay) => {
       clearTimeout(timer);
       // Alarms survive MV3 worker suspension; the short timer just avoids a needless delay when awake.
-      browser.alarms.create('device-sync-retry', { delayInMinutes: Math.max(0.5, delay / 60000), periodInMinutes: undefined });
+      browser.alarms?.create('device-sync-retry', { delayInMinutes: Math.max(0.5, delay / 60000) });
       timer = setTimeout(() => run(), delay);
     }
   });
   const run = async () => {
-    if ((await browser.storage.local.get('demoMode')).demoMode) return;
-    await engine.sync();
-    const { deviceSync } = await browser.storage.local.get('deviceSync');
-    if (!deviceSync?.enabled || deviceSync.status === 'synced') browser.alarms.clear?.('device-sync-retry');
+    try {
+      if ((await browser.storage.local.get('demoMode')).demoMode) return;
+      await engine.sync();
+      const { deviceSync } = await browser.storage.local.get('deviceSync');
+      if (!deviceSync?.enabled || deviceSync.status === 'synced') browser.alarms?.clear?.('device-sync-retry');
+    } catch {}
   };
   let demoWrites = Promise.resolve();   // demo-mode writes, one after the other
-  const trusted = (sender) => !sender.tab || (sender.url && sender.url.startsWith(browser.runtime.getURL('popup.html')));
+  const trusted = (sender) => {
+    if (sender.id && sender.id !== browser.runtime.id) return false;
+    if (!sender.tab) return true;
+    const base = browser.runtime.getURL('popup.html');
+    return !!sender.url && (sender.url === base || sender.url.startsWith(base + '?') || sender.url.startsWith(base + '#'));
+  };
   browser.runtime.onMessage.addListener((msg, sender, respond) => {
     if (!msg || !['deviceSyncWrite', 'deviceSyncConnect', 'deviceSyncNow', 'deviceSyncDisconnect', 'deviceSyncDelete', 'deviceSyncRecovery', 'deviceSyncReset', 'deviceSyncPairOffer', 'deviceSyncPairJoin'].includes(msg.type)) return;
     if (!trusted(sender)) { respond({ error: 'permission-denied' }); return false; }
@@ -36,7 +43,7 @@
       if ((await browser.storage.local.get('demoMode')).demoMode) {
         if (msg.type === 'deviceSyncWrite') {
           // same merge as engine.write: prefs and the note maps are patches, not replacements
-          const run = demoWrites.then(async () => {
+          const writeDemo = demoWrites.then(async () => {
             const patch = { ...(msg.patch || {}) }, maps = ['prefs', 'notes', 'examOverrides'].filter((k) => patch[k]);
             const cur = maps.length ? await browser.storage.local.get(maps) : {};
             for (const k of maps) {
@@ -46,7 +53,7 @@
             }
             await browser.storage.local.set(patch);
           });
-          demoWrites = run.catch(() => {}); await run; return;
+          demoWrites = writeDemo.catch(() => {}); await writeDemo; return;
         }
         if (msg.type !== 'deviceSyncReset') throw new Error('demo-mode');
       }
@@ -83,16 +90,16 @@
   const start = async () => {
     const { deviceSync } = await browser.storage.local.get('deviceSync');
     if (!deviceSync?.enabled) return;
-    browser.alarms.create('device-sync-poll', { periodInMinutes: 15 });
+    browser.alarms?.create('device-sync-poll', { periodInMinutes: 15 });
     run();
   };
-  browser.alarms.onAlarm.addListener((a) => { if (a.name.startsWith('device-sync-')) run(); });
+  browser.alarms?.onAlarm?.addListener((a) => { if (a.name.startsWith('device-sync-')) run(); });
   browser.runtime.onStartup.addListener(start);
   browser.runtime.onInstalled.addListener(start);
   browser.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local' || !ch.deviceSync) return;
-    if (ch.deviceSync.newValue?.enabled) browser.alarms.create('device-sync-poll', { periodInMinutes: 15 });
-    else { clearTimeout(timer); browser.alarms.clear?.('device-sync-poll'); browser.alarms.clear?.('device-sync-retry'); }
+    if (ch.deviceSync.newValue?.enabled) browser.alarms?.create('device-sync-poll', { periodInMinutes: 15 });
+    else { clearTimeout(timer); browser.alarms?.clear?.('device-sync-poll'); browser.alarms?.clear?.('device-sync-retry'); }
   });
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run(); });
   // Restrict extension storage (including the key) to extension pages/background, not content scripts.

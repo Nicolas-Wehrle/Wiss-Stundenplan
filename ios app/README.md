@@ -42,7 +42,16 @@ Clones the original repo, runs its own iPhone build, applies the one small patch
 notification settings instead of "no notifications on iPhone") and copies the result into `Wiss_Stundenplan/Web/`
 (also sets the app version to the add-on version and raises the build number by one, ready for the next App Store upload). Pass a tag to pin a version, e.g. `./scripts/update-web.sh v1.13.0`.
 
-## Building
+## Building without a Mac (GitHub)
+`.github/workflows/ios.yml` builds the app on a GitHub Mac, always from the code in the repository:
+
+- **On every change** to the app or the shared code: a test build, so mistakes show up right away.
+- **Actions › iPhone app › Run workflow:** also starts the app in the simulator and attaches a screenshot.
+- **Run workflow with "upload" ticked:** signs the app and sends it to App Store Connect (TestFlight). Submitting it for review stays a manual step there.
+
+The upload needs three repository secrets from an App Store Connect API key (Users and Access › Integrations › App Store Connect API, team key with the role Admin): `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (the whole text of the `.p8` file). Never commit the `.p8` file.
+
+## Building on a Mac
 Open `Wiss_Stundenplan.xcodeproj` in Xcode, pick your team under *Signing & Capabilities* for both
 targets (app + `StundenplanWidgetExtension`), run. iOS 16 or newer (widget: iOS 17).
 The App Group must be allowed for your team; if Xcode complains, change the group id in both

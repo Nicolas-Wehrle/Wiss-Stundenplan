@@ -4,14 +4,15 @@
   const C = globalThis.WissSyncCore;
   function create({ storage, request = (...args) => fetch(...args), vault, permission = async () => true, schedule = () => {}, onApprenticeship = () => {}, clock = Date.now }) {
     vault ||= { get: async () => (await storage.get('syncSecret')).syncSecret, set: (v) => storage.set({ syncSecret: v }) };
-    let queue = Promise.resolve(), running = null, generation = 0, cancel = null;
+    let queue = Promise.resolve(), running = null, connecting = false, generation = 0, cancel = null;
     const serial = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
     const state = () => storage.get(['notes', 'examOverrides', 'prefs', 'zpRule', 'abschluss', 'deviceSync', 'syncMeta', 'syncConflicts']);
     async function metadata(s) {
       if (s.syncMeta) { C.validate(s.syncMeta.doc, false); return s.syncMeta; }
       return { device: C.random(12), revision: 0, clock: 0, doc: C.snapshot(s) };
     }
-    const info = async (patch) => { const s = await state(); await storage.set({ deviceSync: { ...(s.deviceSync || {}), ...patch } }); };
+    const setInfo = async (patch) => { const s = await state(); await storage.set({ deviceSync: { ...(s.deviceSync || {}), ...patch } }); };
+    const info = (patch) => serial(() => setInfo(patch));
     function stamp(meta, group, key, value) {
       const deleted = value === null || value === undefined;
       if (!C.safeKey(key) || (!deleted && !C.validValue(group, key, value))) throw new Error('invalid-package');
@@ -25,13 +26,13 @@
       return serial(async () => {
         const s = await state(), meta = await metadata(s), out = {}, prev = meta.revision;
         // Map patches are individual keys; null explicitly deletes a key.
-        for (const g of ['notes', 'examOverrides']) if (patch[g]) {
+        for (const g of ['notes', 'examOverrides']) if (patch[g] && typeof patch[g] === 'object' && !Array.isArray(patch[g])) {
           out[g] = { ...(s[g] || {}) };
           for (const [k, v] of Object.entries(patch[g])) {
             stamp(meta, g, k, v); if (v == null) delete out[g][k]; else out[g][k] = v;
           }
         }
-        if (patch.prefs) {
+        if (patch.prefs && typeof patch.prefs === 'object' && !Array.isArray(patch.prefs)) {
           out.prefs = { ...(s.prefs || {}), ...patch.prefs };
           for (const k of C.PREFS) if (Object.hasOwn(patch.prefs, k)) stamp(meta, 'settings', k, patch.prefs[k]);
         }
@@ -59,31 +60,34 @@
       signal?.addEventListener('abort', abort, { once: true });
       const deadline = setTimeout(abort, 24000);
       try {
-      const r = await request(server + path, {
-        method, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
-        headers: { ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {})
-      });
-      if (!r.ok) { const e = new Error(r.status === 404 ? 'account-gone' : r.status === 401 ? 'authentication-failed' : r.status === 413 ? 'package-too-large' : r.status === 429 ? 'rate-limited' : r.status === 409 ? 'version-conflict' : 'server-unavailable'); e.status = r.status; throw e; }
-      if (r.status === 204) return null;
-      const text = await r.text(); if (text.length > C.MAX_BYTES * 2) throw new Error('package-too-large');
-      try { return JSON.parse(text); } catch { throw new Error('server-unavailable'); }
+        const r = await request(server + path, {
+          method, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
+          headers: { ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          ...(body ? { body: JSON.stringify(body) } : {})
+        });
+        if (!r.ok) { const e = new Error(r.status === 404 ? 'account-gone' : r.status === 401 ? 'authentication-failed' : r.status === 413 ? 'package-too-large' : r.status === 429 ? 'rate-limited' : r.status === 409 ? 'version-conflict' : 'server-unavailable'); e.status = r.status; throw e; }
+        if (r.status === 204) return null;
+        const text = await r.text(); if (text.length > C.MAX_BYTES * 2) throw new Error('package-too-large');
+        try { return JSON.parse(text); } catch { throw new Error('server-unavailable'); }
       } finally { clearTimeout(deadline); signal?.removeEventListener('abort', abort); }
     }
     async function connect({ server, code }) {
-      if (running) throw new Error('busy');
-      const existing = await state(); if (existing.deviceSync?.status && existing.deviceSync.status !== 'off') throw new Error('already-connected');
-      if (await vault.get()) throw new Error('already-connected');
-      const creds = code ? await C.parseRecovery(code) : { server: C.endpoint(server), master: C.random(32) };
-      if (!await permission(creds.server)) throw new Error('permission-denied');
-      // Persist credentials and intent before networking: a timeout must not lose the only key.
-      await vault.set(creds);
-      await serial(async () => {
-        const s = await state(); await storage.set({ syncMeta: await metadata(s), deviceSync: { server: creds.server, enabled: true, creating: !code, status: 'pending', lastSuccess: null } });
-      });
-      const recovery = code ? null : await C.recovery(creds.server, creds.master);
-      // UI receives the recovery code before the slow network round trip starts.
-      schedule(0); return { recovery };
+      if (running || connecting) throw new Error('busy');
+      connecting = true;
+      try {
+        const existing = await state(); if (existing.deviceSync?.status && existing.deviceSync.status !== 'off') throw new Error('already-connected');
+        if (await vault.get()) throw new Error('already-connected');
+        const creds = code ? await C.parseRecovery(code) : { server: C.endpoint(server), master: C.random(32) };
+        if (!await permission(creds.server)) throw new Error('permission-denied');
+        // Persist credentials and intent before networking: a timeout must not lose the only key.
+        await vault.set(creds);
+        await serial(async () => {
+          const s = await state(); await storage.set({ syncMeta: await metadata(s), deviceSync: { server: creds.server, enabled: true, creating: !code, status: 'pending', lastSuccess: null } });
+        });
+        const recovery = code ? null : await C.recovery(creds.server, creds.master);
+        // UI receives the recovery code before the slow network round trip starts.
+        schedule(0); return { recovery };
+      } finally { connecting = false; }
     }
     async function applyRemote(remote, expectedGeneration) {
       return serial(async () => {
@@ -116,16 +120,16 @@
           try { remote = await api(config, keys, 'GET', null, cancel.signal); }
           catch (e) {
             if (e.status !== 404 || !config.creating) throw e;
-            const local = await serial(async () => { const s = await state(); return structuredClone((await metadata(s)).doc); });
+            const local = await serial(async () => { const cur = await state(); return structuredClone((await metadata(cur)).doc); });
             const blob = await C.encrypt(local, keys);
             // Creation is attempted once. After an ambiguous timeout, GET may recover it,
             // but a later 404 must never silently resurrect a deleted account.
             config.creating = false;
-            await serial(() => info({ creating: false }));
+            await info({ creating: false });
             try { remote = await api(config, keys, 'POST', { blob }, cancel.signal); }
             catch (createError) { if (createError.status === 409) continue; throw createError; }
           }
-          if (!Number.isSafeInteger(remote.v) || remote.v < 1) throw new Error('invalid-package');
+          if (!remote || typeof remote !== 'object' || !Number.isSafeInteger(remote.v) || remote.v < 1) throw new Error('invalid-package');
           const decoded = await C.decrypt(remote.blob, keys);
           const local = await applyRemote(decoded, gen);
           if (!C.equal(local.doc, decoded)) {
@@ -135,7 +139,7 @@
           const pending = await serial(async () => {
             if (gen !== generation) return false;
             const now = await state(), changed = now.syncMeta.revision !== local.revision;
-            await info({ creating: false, status: changed ? 'pending' : 'synced', lastSuccess: clock(), error: null });
+            await setInfo({ creating: false, status: changed ? 'pending' : 'synced', lastSuccess: clock(), error: null });
             return changed;
           });
           if (pending) schedule(2000);
@@ -174,13 +178,16 @@
     // Linking another device with a short code. This device must be connected (only it can offer).
     async function pairOffer() {
       const s = await state(), creds = await vault.get();
-      if (!creds || !s.deviceSync?.enabled) throw new Error('missing-key');
+      if (!creds || !s.deviceSync?.enabled || creds.server !== s.deviceSync.server) throw new Error('missing-key');
       const keys = await C.derive(creds.master), code = C.pairCode(), sealed = await C.pairSeal(code, creds.server, creds.master);
       const r = await api({ server: creds.server }, keys, 'POST', sealed, null, '/pairing');
       return { pairCode: code, expires: r && r.expires };
     }
     // The new device: fetch the package once, decrypt it with the code, then connect as with a recovery code.
     async function pairJoin({ server, code }) {
+      if (running || connecting) throw new Error('busy');
+      const existing = await state(); if (existing.deviceSync?.status && existing.deviceSync.status !== 'off') throw new Error('already-connected');
+      if (await vault.get()) throw new Error('already-connected');
       const srv = C.endpoint(server), k = await C.pairKeys(code);
       let r;
       try { r = await call(srv, '/v1/pairing/' + k.id, {}); }

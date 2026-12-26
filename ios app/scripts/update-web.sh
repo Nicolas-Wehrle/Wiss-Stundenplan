@@ -6,6 +6,7 @@
 #
 # Usage:  ./scripts/update-web.sh            (latest main)
 #         ./scripts/update-web.sh v1.12.3    (a specific tag/branch)
+#         ./scripts/update-web.sh --local    (the code in this checkout, used by .github/workflows/ios.yml)
 set -euo pipefail
 
 REPO="https://github.com/Nicolas-Wehrle/Wiss-Stundenplan.git"
@@ -15,8 +16,13 @@ OUT="$ROOT/Wiss_Stundenplan/Web"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-git clone --quiet --depth 1 --branch "$REF" "$REPO" "$TMP/src"
-python3 -I "$TMP/src/iphone/build-ios.py" "$TMP/src/chrome addon" "$TMP/out"
+if [ "$REF" = "--local" ]; then
+  SRC="$(cd "$ROOT/.." && pwd)"
+else
+  SRC="$TMP/src"
+  git clone --quiet --depth 1 --branch "$REF" "$REPO" "$SRC"
+fi
+python3 -I "$SRC/iphone/build-ios.py" "$SRC/chrome addon" "$TMP/out"
 
 # The only change to the original code: the settings normally say "no notifications on iPhone"
 # (true for Safari + Userscripts). This app has real notifications, so it shows the normal
@@ -33,10 +39,10 @@ PY
 
 mkdir -p "$OUT"
 cp "$TMP/out/WISS-Stundenplan.user.js" "$OUT/wiss-stundenplan.user.js"
-cp "$TMP/src/LICENSE" "$OUT/LICENSE-upstream.txt"
+cp "$SRC/LICENSE" "$OUT/LICENSE-upstream.txt"
 
-VERSION="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$TMP/src/chrome addon/manifest.json")"
-COMMIT="$(git -C "$TMP/src" rev-parse --short HEAD)"
+VERSION="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$SRC/chrome addon/manifest.json")"
+COMMIT="$(git -C "$SRC" rev-parse --short HEAD)"
 echo "$VERSION ($COMMIT)" > "$OUT/UPSTREAM_VERSION"
 
 # keep the app's version in line with the add-on, and raise the build number by one

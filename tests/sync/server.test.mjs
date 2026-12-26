@@ -25,7 +25,8 @@ test('account expiry, daily activity and immediate durable deletion', async () =
   const repo = new FakeRepository(), store = new DurableStore(repo, { debounceMs: 0, now: () => time });
   const id = C.random(32), token = C.random(32);
   await store.mutate({ kind: 'create', id, token, blob }); time += 300 * 86400000;
-  await store.read(id, token); const seen = repo.records.get(id).seen; assert.equal(seen, time);
+  await store.read(id, token); await store.flush();   // the daily mark is saved in the background
+  const seen = repo.records.get(id).seen; assert.equal(seen, time);
   time += 366 * 86400000; await assert.rejects(store.read(id, token), (e) => e.status === 404);
   await store.cleanup(); assert.equal(repo.records.size, 0); await store.close();
 });

@@ -28,7 +28,7 @@ How it works in one sentence: it shows the last saved data immediately and fetch
 | Android app | Java app with a WebView that runs the add-on code | In-app: downloads the APK, opens the install screen |
 | iPhone (App Store) | Native app in `ios app/` by Danylo: a `WKWebView` that runs the iPhone build (`iphone/WISS-Stundenplan.user.js`, copied to `ios app/Wiss_Stundenplan/Web/`), plus Swift for reminders, home/lock-screen widgets (iOS 17+) and the sync key in the Keychain | App Store. Danylo runs `ios app/scripts/update-web.sh <tag>` after each release, then uploads |
 | iPhone (Safari) | Safari userscript via the free "Userscripts" app, still offered as an alternative | Userscripts app updates it from the repo (`@updateURL`) |
-| Windows / macOS / Linux | Tauri 2 app (Rust) with the system web view, runs the add-on code like the Android app. Flatpak: test build only, not for Flathub (`desktop app/flatpak/README.md`). Being added to **winget** (`desktop app/winget/`, automatic via `.github/workflows/winget.yml`) | In-app: downloads the signed update from the release (`latest.json`), installs, restarts. Linux `.rpm`/`.deb`: own package sources, normal system updates |
+| Windows / macOS / Linux | Tauri 2 app (Rust) with the system web view, runs the add-on code like the Android app. Flatpak: test build only, not for Flathub (`desktop app/flatpak/README.md`). | In-app: downloads the signed update from the release (`latest.json`), installs, restarts. Linux `.rpm`/`.deb`: own package sources, normal system updates |
 
 All five run **the same web code** (`chrome addon/`). The others are built from it.
 
@@ -212,7 +212,7 @@ Steps: "Publishing a release" in [DEVELOPMENT.md](DEVELOPMENT.md). What happens 
 
 - Publishing the release starts `.github/workflows/desktop.yml`: it builds Windows (`.exe`, `.msi`), macOS (`.dmg`) and Linux (`.deb`, `.rpm`, `.AppImage`) and uploads them plus `latest.json` (read by the desktop updater) to the same release.
 - Then `.github/workflows/pages.yml` republishes the website with the Linux package sources (`desktop app/linux-repos.sh`: dnf/zypper repo in `rpm/`, apt repo in `apt/`, signed with `LINUX_REPO_GPG_KEY`). Linux `.deb`/`.rpm` installs get `window.__wissSystemUpdates` and show no update banner (`SYSTEM_UPDATES` in popup.js).
-- `.github/workflows/winget.yml` sends the Windows installer to winget (needs the `WINGET_TOKEN` secret).
+- iPhone: `.github/workflows/ios.yml` builds the App Store app on a GitHub Mac, no own Mac needed (see `ios app/README.md`).
 - File names in the release must stay exactly as they are: the update links point to them. Versions before 1.9.3 have no auto-update.
 
 ---

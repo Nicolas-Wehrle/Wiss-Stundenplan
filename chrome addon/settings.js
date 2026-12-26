@@ -200,10 +200,7 @@ document.addEventListener('click', (ev) => {
     for (const b of document.querySelectorAll('.set-nav button')) b.classList.toggle('on', b.dataset.sec === setSec);
   }
   else if (act === 'notif-test') { chrome.runtime.sendMessage({ type: 'testNotify' }).catch(() => {}); a.textContent = tr('Gesendet ✓'); }
-  else if (act === 'notif-perm') {
-    if (IS_APP_PAGE && globalThis.__wissApp && globalThis.__wissApp.requestPermission) globalThis.__wissApp.requestPermission();
-    else chrome.runtime.sendMessage({ type: 'notifPermission' }).catch(() => {});
-  }
+  else if (act === 'notif-perm') chrome.runtime.sendMessage({ type: 'notifPermission' }).catch(() => {});   // iPhone app: gm-bridge.js asks
   else if (act === 'sync-now') { chrome.runtime.sendMessage({ type: 'refresh', force: true }).catch(() => {}); a.textContent = tr('Läuft…'); }
   else if (act === 'export-notes') exportNotes(a);
   else if (act === 'update-check') {

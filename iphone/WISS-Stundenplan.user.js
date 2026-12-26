@@ -371,8 +371,9 @@ globalThis.WissDemo = (() => {
   }
   const random = (n) => b64(crypto.getRandomValues(new Uint8Array(n)));
   function endpoint(value) {
-    const u = new URL(value);
-    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.pathname !== '/' || !u.hostname.endsWith('.onrender.com')) fail('invalid-server');
+    let u;
+    try { u = new URL(value); } catch { fail('invalid-server'); }
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.pathname !== '/' || u.hostname.length <= 13 || !u.hostname.endsWith('.onrender.com')) fail('invalid-server');
     return u.origin;
   }
   async function derive(master) {
@@ -393,7 +394,9 @@ globalThis.WissDemo = (() => {
   async function parseRecovery(code) {
     const p = String(code).trim().split('.');
     if (p.length !== 4 || p[0] !== 'WISS1' || p[3] !== await checksum(p.slice(0, 3).join('.'))) fail('invalid-code');
-    const server = endpoint(dec.decode(unb64(p[1]))); await derive(p[2]);
+    let rawServer;
+    try { rawServer = dec.decode(unb64(p[1])); } catch { fail('invalid-code'); }
+    const server = endpoint(rawServer); await derive(p[2]);
     return { server, master: p[2] };
   }
   // ---- short-code device linking ----
@@ -424,10 +427,11 @@ globalThis.WissDemo = (() => {
   }
   async function pairOpen(code, blob) {
     const k = await pairKeys(code);
-    if (!plain(blob) || blob.format !== FORMAT) fail('invalid-package');
+    if (!plain(blob) || blob.format !== FORMAT || typeof blob.iv !== 'string' || typeof blob.data !== 'string') fail('invalid-package');
     let v;
     try { v = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv), additionalData: enc.encode('wiss-pair:' + k.id) }, k.key, unb64(blob.data)))); }
     catch { fail('invalid-code'); }
+    if (!plain(v)) fail('invalid-package');
     const server = endpoint(v.s); await derive(v.m);
     return { server, master: v.m };
   }
@@ -480,7 +484,7 @@ globalThis.WissDemo = (() => {
     for (const g of ['notes', 'examOverrides']) for (const [k, v] of Object.entries(s[g] || {}))
       if (safeKey(k) && validValue(g, k, v)) doc[g][k] = { at: 0, device: 'legacy', deleted: false, value: structuredClone(v) };
     const values = { ...Object.fromEntries(PREFS.filter((k) => own(s.prefs || {}, k)).map((k) => [k, s.prefs[k]])), zpRule: s.zpRule, abschluss: s.abschluss && { id: s.abschluss.id, name: s.abschluss.name } };
-    for (const [k, v] of Object.entries(values)) if (validValue('settings', k, v)) doc.settings[k] = { at: 0, device: 'legacy', deleted: false, value: v };
+    for (const [k, v] of Object.entries(values)) if (validValue('settings', k, v)) doc.settings[k] = { at: 0, device: 'legacy', deleted: false, value: structuredClone(v) };
     return validate(doc, false);
   }
   function materialize(doc, current) {
@@ -496,13 +500,13 @@ globalThis.WissDemo = (() => {
   async function encrypt(doc, keys) {
     validate(doc); const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('wiss-sync:1:' + keys.id) }, keys.aes, enc.encode(canonical(doc)));
-    // Avoid spreading a large payload onto the JS call stack.
-    let raw = ''; for (const x of new Uint8Array(data)) raw += String.fromCharCode(x);
-    return { format: FORMAT, iv: b64(iv), data: btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
+    return { format: FORMAT, iv: b64(iv), data: b64(new Uint8Array(data)) };
   }
   async function decrypt(blob, keys) {
-    if (!plain(blob) || blob.format !== FORMAT || typeof blob.data !== 'string' || blob.data.length > MAX_BYTES * 2) fail('invalid-package');
-    const iv = unb64(blob.iv); if (iv.length !== 12) fail('invalid-package');
+    if (!plain(blob) || blob.format !== FORMAT || typeof blob.iv !== 'string' || typeof blob.data !== 'string' || blob.data.length > MAX_BYTES * 2) fail('invalid-package');
+    let iv;
+    try { iv = unb64(blob.iv); } catch { fail('invalid-package'); }
+    if (iv.length !== 12) fail('invalid-package');
     try {
       const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('wiss-sync:1:' + keys.id) }, keys.aes, unb64(blob.data));
       return validate(JSON.parse(dec.decode(data)));
@@ -2817,14 +2821,15 @@ var qrcode = function() {
   const C = globalThis.WissSyncCore;
   function create({ storage, request = (...args) => fetch(...args), vault, permission = async () => true, schedule = () => {}, onApprenticeship = () => {}, clock = Date.now }) {
     vault ||= { get: async () => (await storage.get('syncSecret')).syncSecret, set: (v) => storage.set({ syncSecret: v }) };
-    let queue = Promise.resolve(), running = null, generation = 0, cancel = null;
+    let queue = Promise.resolve(), running = null, connecting = false, generation = 0, cancel = null;
     const serial = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
     const state = () => storage.get(['notes', 'examOverrides', 'prefs', 'zpRule', 'abschluss', 'deviceSync', 'syncMeta', 'syncConflicts']);
     async function metadata(s) {
       if (s.syncMeta) { C.validate(s.syncMeta.doc, false); return s.syncMeta; }
       return { device: C.random(12), revision: 0, clock: 0, doc: C.snapshot(s) };
     }
-    const info = async (patch) => { const s = await state(); await storage.set({ deviceSync: { ...(s.deviceSync || {}), ...patch } }); };
+    const setInfo = async (patch) => { const s = await state(); await storage.set({ deviceSync: { ...(s.deviceSync || {}), ...patch } }); };
+    const info = (patch) => serial(() => setInfo(patch));
     function stamp(meta, group, key, value) {
       const deleted = value === null || value === undefined;
       if (!C.safeKey(key) || (!deleted && !C.validValue(group, key, value))) throw new Error('invalid-package');
@@ -2838,13 +2843,13 @@ var qrcode = function() {
       return serial(async () => {
         const s = await state(), meta = await metadata(s), out = {}, prev = meta.revision;
         // Map patches are individual keys; null explicitly deletes a key.
-        for (const g of ['notes', 'examOverrides']) if (patch[g]) {
+        for (const g of ['notes', 'examOverrides']) if (patch[g] && typeof patch[g] === 'object' && !Array.isArray(patch[g])) {
           out[g] = { ...(s[g] || {}) };
           for (const [k, v] of Object.entries(patch[g])) {
             stamp(meta, g, k, v); if (v == null) delete out[g][k]; else out[g][k] = v;
           }
         }
-        if (patch.prefs) {
+        if (patch.prefs && typeof patch.prefs === 'object' && !Array.isArray(patch.prefs)) {
           out.prefs = { ...(s.prefs || {}), ...patch.prefs };
           for (const k of C.PREFS) if (Object.hasOwn(patch.prefs, k)) stamp(meta, 'settings', k, patch.prefs[k]);
         }
@@ -2872,31 +2877,34 @@ var qrcode = function() {
       signal?.addEventListener('abort', abort, { once: true });
       const deadline = setTimeout(abort, 24000);
       try {
-      const r = await request(server + path, {
-        method, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
-        headers: { ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {})
-      });
-      if (!r.ok) { const e = new Error(r.status === 404 ? 'account-gone' : r.status === 401 ? 'authentication-failed' : r.status === 413 ? 'package-too-large' : r.status === 429 ? 'rate-limited' : r.status === 409 ? 'version-conflict' : 'server-unavailable'); e.status = r.status; throw e; }
-      if (r.status === 204) return null;
-      const text = await r.text(); if (text.length > C.MAX_BYTES * 2) throw new Error('package-too-large');
-      try { return JSON.parse(text); } catch { throw new Error('server-unavailable'); }
+        const r = await request(server + path, {
+          method, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
+          headers: { ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          ...(body ? { body: JSON.stringify(body) } : {})
+        });
+        if (!r.ok) { const e = new Error(r.status === 404 ? 'account-gone' : r.status === 401 ? 'authentication-failed' : r.status === 413 ? 'package-too-large' : r.status === 429 ? 'rate-limited' : r.status === 409 ? 'version-conflict' : 'server-unavailable'); e.status = r.status; throw e; }
+        if (r.status === 204) return null;
+        const text = await r.text(); if (text.length > C.MAX_BYTES * 2) throw new Error('package-too-large');
+        try { return JSON.parse(text); } catch { throw new Error('server-unavailable'); }
       } finally { clearTimeout(deadline); signal?.removeEventListener('abort', abort); }
     }
     async function connect({ server, code }) {
-      if (running) throw new Error('busy');
-      const existing = await state(); if (existing.deviceSync?.status && existing.deviceSync.status !== 'off') throw new Error('already-connected');
-      if (await vault.get()) throw new Error('already-connected');
-      const creds = code ? await C.parseRecovery(code) : { server: C.endpoint(server), master: C.random(32) };
-      if (!await permission(creds.server)) throw new Error('permission-denied');
-      // Persist credentials and intent before networking: a timeout must not lose the only key.
-      await vault.set(creds);
-      await serial(async () => {
-        const s = await state(); await storage.set({ syncMeta: await metadata(s), deviceSync: { server: creds.server, enabled: true, creating: !code, status: 'pending', lastSuccess: null } });
-      });
-      const recovery = code ? null : await C.recovery(creds.server, creds.master);
-      // UI receives the recovery code before the slow network round trip starts.
-      schedule(0); return { recovery };
+      if (running || connecting) throw new Error('busy');
+      connecting = true;
+      try {
+        const existing = await state(); if (existing.deviceSync?.status && existing.deviceSync.status !== 'off') throw new Error('already-connected');
+        if (await vault.get()) throw new Error('already-connected');
+        const creds = code ? await C.parseRecovery(code) : { server: C.endpoint(server), master: C.random(32) };
+        if (!await permission(creds.server)) throw new Error('permission-denied');
+        // Persist credentials and intent before networking: a timeout must not lose the only key.
+        await vault.set(creds);
+        await serial(async () => {
+          const s = await state(); await storage.set({ syncMeta: await metadata(s), deviceSync: { server: creds.server, enabled: true, creating: !code, status: 'pending', lastSuccess: null } });
+        });
+        const recovery = code ? null : await C.recovery(creds.server, creds.master);
+        // UI receives the recovery code before the slow network round trip starts.
+        schedule(0); return { recovery };
+      } finally { connecting = false; }
     }
     async function applyRemote(remote, expectedGeneration) {
       return serial(async () => {
@@ -2929,16 +2937,16 @@ var qrcode = function() {
           try { remote = await api(config, keys, 'GET', null, cancel.signal); }
           catch (e) {
             if (e.status !== 404 || !config.creating) throw e;
-            const local = await serial(async () => { const s = await state(); return structuredClone((await metadata(s)).doc); });
+            const local = await serial(async () => { const cur = await state(); return structuredClone((await metadata(cur)).doc); });
             const blob = await C.encrypt(local, keys);
             // Creation is attempted once. After an ambiguous timeout, GET may recover it,
             // but a later 404 must never silently resurrect a deleted account.
             config.creating = false;
-            await serial(() => info({ creating: false }));
+            await info({ creating: false });
             try { remote = await api(config, keys, 'POST', { blob }, cancel.signal); }
             catch (createError) { if (createError.status === 409) continue; throw createError; }
           }
-          if (!Number.isSafeInteger(remote.v) || remote.v < 1) throw new Error('invalid-package');
+          if (!remote || typeof remote !== 'object' || !Number.isSafeInteger(remote.v) || remote.v < 1) throw new Error('invalid-package');
           const decoded = await C.decrypt(remote.blob, keys);
           const local = await applyRemote(decoded, gen);
           if (!C.equal(local.doc, decoded)) {
@@ -2948,7 +2956,7 @@ var qrcode = function() {
           const pending = await serial(async () => {
             if (gen !== generation) return false;
             const now = await state(), changed = now.syncMeta.revision !== local.revision;
-            await info({ creating: false, status: changed ? 'pending' : 'synced', lastSuccess: clock(), error: null });
+            await setInfo({ creating: false, status: changed ? 'pending' : 'synced', lastSuccess: clock(), error: null });
             return changed;
           });
           if (pending) schedule(2000);
@@ -2987,13 +2995,16 @@ var qrcode = function() {
     // Linking another device with a short code. This device must be connected (only it can offer).
     async function pairOffer() {
       const s = await state(), creds = await vault.get();
-      if (!creds || !s.deviceSync?.enabled) throw new Error('missing-key');
+      if (!creds || !s.deviceSync?.enabled || creds.server !== s.deviceSync.server) throw new Error('missing-key');
       const keys = await C.derive(creds.master), code = C.pairCode(), sealed = await C.pairSeal(code, creds.server, creds.master);
       const r = await api({ server: creds.server }, keys, 'POST', sealed, null, '/pairing');
       return { pairCode: code, expires: r && r.expires };
     }
     // The new device: fetch the package once, decrypt it with the code, then connect as with a recovery code.
     async function pairJoin({ server, code }) {
+      if (running || connecting) throw new Error('busy');
+      const existing = await state(); if (existing.deviceSync?.status && existing.deviceSync.status !== 'off') throw new Error('already-connected');
+      if (await vault.get()) throw new Error('already-connected');
       const srv = C.endpoint(server), k = await C.pairKeys(code);
       let r;
       try { r = await call(srv, '/v1/pairing/' + k.id, {}); }
@@ -3022,22 +3033,29 @@ var qrcode = function() {
     storage: chrome.storage.local,
     vault: globalThis.__wissSyncVault,
     permission,
-    onApprenticeship: (degree) => chrome.runtime.sendMessage({ type: 'mbkLoad', id: degree.id, extraNums: [] }),
+    onApprenticeship: (degree) => chrome.runtime.sendMessage({ type: 'mbkLoad', id: degree.id, extraNums: [] }).catch(() => {}),
     schedule: (delay) => {
       clearTimeout(timer);
       // Alarms survive MV3 worker suspension; the short timer just avoids a needless delay when awake.
-      chrome.alarms.create('device-sync-retry', { delayInMinutes: Math.max(0.5, delay / 60000), periodInMinutes: undefined });
+      chrome.alarms?.create('device-sync-retry', { delayInMinutes: Math.max(0.5, delay / 60000) });
       timer = setTimeout(() => run(), delay);
     }
   });
   const run = async () => {
-    if ((await chrome.storage.local.get('demoMode')).demoMode) return;
-    await engine.sync();
-    const { deviceSync } = await chrome.storage.local.get('deviceSync');
-    if (!deviceSync?.enabled || deviceSync.status === 'synced') chrome.alarms.clear?.('device-sync-retry');
+    try {
+      if ((await chrome.storage.local.get('demoMode')).demoMode) return;
+      await engine.sync();
+      const { deviceSync } = await chrome.storage.local.get('deviceSync');
+      if (!deviceSync?.enabled || deviceSync.status === 'synced') chrome.alarms?.clear?.('device-sync-retry');
+    } catch {}
   };
   let demoWrites = Promise.resolve();   // demo-mode writes, one after the other
-  const trusted = (sender) => !sender.tab || (sender.url && sender.url.startsWith(chrome.runtime.getURL('popup.html')));
+  const trusted = (sender) => {
+    if (sender.id && sender.id !== chrome.runtime.id) return false;
+    if (!sender.tab) return true;
+    const base = chrome.runtime.getURL('popup.html');
+    return !!sender.url && (sender.url === base || sender.url.startsWith(base + '?') || sender.url.startsWith(base + '#'));
+  };
   chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (!msg || !['deviceSyncWrite', 'deviceSyncConnect', 'deviceSyncNow', 'deviceSyncDisconnect', 'deviceSyncDelete', 'deviceSyncRecovery', 'deviceSyncReset', 'deviceSyncPairOffer', 'deviceSyncPairJoin'].includes(msg.type)) return;
     if (!trusted(sender)) { respond({ error: 'permission-denied' }); return false; }
@@ -3045,7 +3063,7 @@ var qrcode = function() {
       if ((await chrome.storage.local.get('demoMode')).demoMode) {
         if (msg.type === 'deviceSyncWrite') {
           // same merge as engine.write: prefs and the note maps are patches, not replacements
-          const run = demoWrites.then(async () => {
+          const writeDemo = demoWrites.then(async () => {
             const patch = { ...(msg.patch || {}) }, maps = ['prefs', 'notes', 'examOverrides'].filter((k) => patch[k]);
             const cur = maps.length ? await chrome.storage.local.get(maps) : {};
             for (const k of maps) {
@@ -3055,7 +3073,7 @@ var qrcode = function() {
             }
             await chrome.storage.local.set(patch);
           });
-          demoWrites = run.catch(() => {}); await run; return;
+          demoWrites = writeDemo.catch(() => {}); await writeDemo; return;
         }
         if (msg.type !== 'deviceSyncReset') throw new Error('demo-mode');
       }
@@ -3092,16 +3110,16 @@ var qrcode = function() {
   const start = async () => {
     const { deviceSync } = await chrome.storage.local.get('deviceSync');
     if (!deviceSync?.enabled) return;
-    chrome.alarms.create('device-sync-poll', { periodInMinutes: 15 });
+    chrome.alarms?.create('device-sync-poll', { periodInMinutes: 15 });
     run();
   };
-  chrome.alarms.onAlarm.addListener((a) => { if (a.name.startsWith('device-sync-')) run(); });
+  chrome.alarms?.onAlarm?.addListener((a) => { if (a.name.startsWith('device-sync-')) run(); });
   chrome.runtime.onStartup.addListener(start);
   chrome.runtime.onInstalled.addListener(start);
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local' || !ch.deviceSync) return;
-    if (ch.deviceSync.newValue?.enabled) chrome.alarms.create('device-sync-poll', { periodInMinutes: 15 });
-    else { clearTimeout(timer); chrome.alarms.clear?.('device-sync-poll'); chrome.alarms.clear?.('device-sync-retry'); }
+    if (ch.deviceSync.newValue?.enabled) chrome.alarms?.create('device-sync-poll', { periodInMinutes: 15 });
+    else { clearTimeout(timer); chrome.alarms?.clear?.('device-sync-poll'); chrome.alarms?.clear?.('device-sync-retry'); }
   });
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run(); });
   // Restrict extension storage (including the key) to extension pages/background, not content scripts.
@@ -5421,6 +5439,7 @@ const $ = (id) => document.getElementById(id);
 // assigning it to the element directly. Parsed nodes never run scripts.
 const parser = new DOMParser();
 function setHTML(el, html) {
+  if (!el) return;
   // nothing changed (a refresh with the same data): keep the page as it is, no parsing, no layout
   const key = (document.documentElement.lang || '') + '|' + html;
   if (el.__html === key && el.childNodes.length) return;
@@ -5449,7 +5468,7 @@ function setPref(k, v) {
 }
 let D = null;            // derived data (modules, exams, vacations…)
 let weekOffset = null;   // set after first load
-let roomState = { date: null, minute: null, building: null, sel: null, cache: {}, loading: false, err: null };
+let roomState = { date: null, minute: null, building: null, sel: null, cache: {}, loading: false, loadingKey: null, err: null };
 
 // =====================================================================
 // Dates (everything shown in Zurich time)
@@ -5750,7 +5769,7 @@ function openUrl(url) {
   if (!url) return;
   if (globalThis.__wissApp && globalThis.__wissApp.openExternal) globalThis.__wissApp.openExternal(url);
   else if (hasChrome && chrome.tabs && chrome.tabs.create && !window.__wissIOS) chrome.tabs.create({ url });
-  else window.open(url, '_blank');
+  else window.open(url, '_blank', 'noopener');
 }
 function startUpdate() {
   const u = S.updateInfo || {};
@@ -5801,7 +5820,7 @@ function nowCard() {
   const l = cur || nxt;
   if (!l) return '';
   const s = new Date(l.start), e = new Date(l.end);
-  const { num, name } = splitLabel(l.label);
+  const { name } = splitLabel(l.label);
   let kicker, bar = '';
   if (cur) {
     const pct = Math.min(100, Math.max(0, ((now - s) / (e - s)) * 100));
@@ -5946,14 +5965,14 @@ function foldPast(days, grid) {
   if (weekOffset !== 0 || grid) return { days, bar: '' };   // big screen: always the full week
   const tk = todayKey(), now = Date.now();
   const pastDays = days.filter((d) => d.key < tk);
-  const todayDone = grid ? [] : (days.find((d) => d.key === tk)?.lessons || []).filter((l) => new Date(l.end) < now);
+  const todayDone = (days.find((d) => d.key === tk)?.lessons || []).filter((l) => new Date(l.end) < now);
   const n = pastDays.reduce((x, d) => x + d.lessons.length, 0) + todayDone.length;
   const shownPastDays = pastDays.filter((d) => d.lessons.length || d.hol);
   if (!n && !shownPastDays.length) return { days, bar: '' };
   const label = pastDays.length ? (pastDays.length === 1 ? WD[dow(pastDays[0].key)] : `${WDS[dow(pastDays[0].key)]}–${WDS[dow(pastDays[pastDays.length - 1].key)]}`) + (todayDone.length ? ' + heute' : '') : 'heute';
   const bar = pastToggle(n, label);
   if (showPast) return { days, bar };
-  const left = days.filter((d) => d.key >= tk).map((d) => d.key === tk && !grid ? { ...d, lessons: d.lessons.filter((l) => new Date(l.end) >= now), doneCount: todayDone.length } : d);
+  const left = days.filter((d) => d.key >= tk).map((d) => d.key === tk ? { ...d, lessons: d.lessons.filter((l) => new Date(l.end) >= now), doneCount: todayDone.length } : d);
   return { days: left, bar };
 }
 
@@ -5996,7 +6015,7 @@ function renderExams() {
   let h = '';
   const nx = up[0];
   if (nx) {
-    const n = daysBetween(tk, nx.day), { num, name } = splitLabel(nx.module.label);
+    const n = daysBetween(tk, nx.day), { name } = splitLabel(nx.module.label);
     h += `<div class="card xhero hero" data-lid="${nx.lesson.id}" style="${sv(nx.module.label)}">
       <div class="xcount"><b>${n}</b><small>${n === 1 ? tr('Tag') : tr('Tage')}</small></div>
       <div class="xhm"><div class="kicker">${tr('Nächste Prüfung')} ${xtag(nx)}</div><div class="title">${esc(name)}</div>
@@ -6021,9 +6040,9 @@ function renderExams() {
 // What is still needed in a module: weights of the missing exams and the grade required
 // there to reach a target (taking the rounding of the final module grade into account).
 function gradeCalc(g) {
-  const W = g.exams.reduce((a, x) => a + (+x.weight || 0), 0) || 100;
-  const got = g.exams.filter((x) => x.grade != null);
-  const missing = g.exams.filter((x) => x.grade == null);
+  const exams = g.exams || [];
+  const W = exams.reduce((a, x) => a + (+x.weight || 0), 0) || 100;
+  const got = exams.filter((x) => x.grade != null);
   const wGot = got.reduce((a, x) => a + (+x.weight || 0), 0);
   const sum = got.reduce((a, x) => a + +x.grade * (+x.weight || 0), 0);
   const part = wGot ? sum / wGot : null;
@@ -6037,7 +6056,7 @@ function gradeCalc(g) {
     return Math.max(1, Math.ceil(n * 10 - 1e-9) / 10);
   };
   const max = rest > 0 ? (sum + 6 * rest) / W : part;
-  return { W, wGot, rest, part, missing, needFor, max: Math.round(max * 100) / 100 };
+  return { W, wGot, rest, part, needFor, max: Math.round(max * 100) / 100 };
 }
 
 // Average over the school year: every finished module at its last lesson day, plus the running average.
@@ -6100,9 +6119,10 @@ function renderGrades() {
   h += gradeTrend();
 
   const card = (g) => {
+    const exams = g.exams || [];
     const c = gradeCalc(g);
     let need = '';
-    if (g.grade == null && c.rest > 0 && g.exams.length) {
+    if (g.grade == null && c.rest > 0 && exams.length) {
       const tgt = P('targetGrade');
       const row = [4, 4.5, 5, 5.5, 6].map((T) => {
         const n = c.needFor(T);
@@ -6110,7 +6130,6 @@ function renderGrades() {
         return `<span class="nt ${T === tgt ? 'on' : ''} ${n == null ? 'no' : n > 5.5 ? 'hard' : ''}" title="${esc(tr('für eine {T} im Modul', { T: fmtG(T) }))}"><small>${fmtG(T)}</small><b>${txt}</b></span>`;
       }).join('');
       const nT = c.needFor(tgt);
-      const restLab = c.missing.map((x) => x.label).join(' + ') || tr('Rest');
       need = `<div class="calc"><div class="need">${nT == null
         ? tr('Eine {T} geht nicht mehr, höchstens noch eine {M}.', { T: fmtG(tgt), M: fmtG(c.max) })
         : tr('Für eine {T} brauchst du noch eine {N}', { T: `<b>${fmtG(tgt)}</b>`, N: `<b class="gval ${nT > 5.5 ? 'bad' : ''}">${nT <= 1 ? '1' : fmtG(nT)}</b>` })}</div>
@@ -6121,9 +6140,9 @@ function renderGrades() {
     return `<div class="card gmod" style="${sv(g.label)}" ${lid ? `data-lid="${lid}"` : ''}>
       <div class="h"><div><div class="t">${num ? `<span class="badge">${esc(num)}</span> ` : ''}${esc(name)}</div>${g.part && g.part !== name ? `<div class="muted" style="font-size:12px">${esc(g.part)}</div>` : ''}</div>
       <div class="gbig ${gradeCls(g.grade)}">${g.grade != null ? fmtG(+g.grade) : c.part != null ? `<span class="muted" style="font-size:13px">~${fmtG(Math.round(c.part * 10) / 10)}</span>` : `<span class="muted" style="font-size:13px">${tr('offen')}</span>`}</div></div>
-      <div class="gparts">${g.exams.map((x) => `<span class="gpart"><span class="xtag ${examKind(x.label)}">${esc(x.label)}</span><span class="w">${x.weight ?? ''}%</span><span class="gval ${gradeCls(x.grade)}">${fmtG(x.grade)}</span></span>`).join('')}</div>${need}</div>`;
+      <div class="gparts">${exams.map((x) => `<span class="gpart"><span class="xtag ${examKind(x.label)}">${esc(x.label)}</span><span class="w">${x.weight ?? ''}%</span><span class="gval ${gradeCls(x.grade)}">${fmtG(x.grade)}</span></span>`).join('')}</div>${need}</div>`;
   };
-  const openList = open.filter((g) => { const k = g.event + g.part; if (seen.has(k)) return false; seen.add(k); return true; });
+  const openList = open.filter((g) => { const k = `${g.event || g.label}|${g.part || ''}`; if (seen.has(k)) return false; seen.add(k); return true; });
   // the modules you have class in next come first, the rest is folded away
   const nextOf = (g) => { const l = D.mods.get(g.event)?.lessons.find((x) => new Date(x.end) > Date.now()); return l ? new Date(l.start).getTime() : Infinity; };
   openList.sort((a, b) => nextOf(a) - nextOf(b));
@@ -6191,7 +6210,7 @@ function renderAllModules() {
     const running = years[y].some((n) => statusOf(n).s === 'run');
     const nDone = years[y].filter((n) => statusOf(n).s === 'done').length;
     h += `<details class="mgroup" ${running ? 'open' : ''}><summary class="mgh">${esc(y)} <small>${nDone}/${years[y].length}</small></summary>`;
-    for (const n of years[y].sort((a, b) => a - b)) {
+    for (const n of years[y].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }))) {
       const mi = MODS[n], st = statusOf(n);
       const uk = /üK/.test(mi.ort), wahl = /Wahl/i.test(mi.typ);
       const lid = info[n] && info[n].ev ? (D.mods.get(info[n].ev)?.lessons.find((l) => l._day >= tk) || D.mods.get(info[n].ev)?.lessons.slice(-1)[0])?.id : null;
@@ -6238,7 +6257,10 @@ function deadline(a) {
   const left = Math.ceil((end - Date.now()) / 86400000);
   return { end, left, open: left > 0 };
 }
-function absenceOf(lessonId) { return (S.absences || []).find((a) => a.lesson === lessonId) || null; }
+function absenceOf(lessonId) {
+  const key = String(lessonId);
+  return (S.absences || []).find((a) => String(a.lesson) === key) || null;
+}
 function absTag(a) {
   if (!a) return '';
   const i = absInfo(a.status);
@@ -6299,12 +6321,11 @@ function renderHeat(A) {
   const rows = keys.some((k) => dow(k) === 5) ? 6 : 5;   // Mo–Fr (Sa only if there ever was Saturday class)
   const lk = D.lessons.map((l) => l._day).sort();
   const firstL = lk[0] || today, lastL = lk[lk.length - 1] || today;
-  const vacOf = (k) => (D.vacations || []).find((v) => k >= v.start && k <= v.end) || null;
   // what a day without lessons is: weekend, holiday, vacation, free (no school that weekday) or simply no data
   const offDay = (k) => {
     if (dow(k) >= 5) return { c: 'h-free', t: 'Wochenende' };
     const hol = holidayOf(k); if (hol) return { c: 'h-hol', t: hol };
-    const v = vacOf(k); if (v) return { c: 'h-vac', t: v.name };
+    const v = vacationOf(k); if (v) return { c: 'h-vac', t: v.name };
     if (k < firstL) return { c: 'h-nod', t: 'Keine Daten (vor deinem Stundenplan-Zeitraum)' };
     if (k > lastL) return { c: 'h-nod', t: 'Noch kein Stundenplan' };
     return { c: 'h-free', t: 'Kein Unterricht' };
@@ -6386,8 +6407,6 @@ function renderAbsences() {
   const semOf = (abbr) => { const m = String(abbr).match(/-S(\d+)(?:-|$)/); return m ? +m[1] : 0; };
   const sems = M.filter((m) => m.type === 'Semester').sort((a, b) => semOf(b.abbr) - semOf(a.abbr));
   const cur = sems[0];
-  const unexc = A.filter((a) => a.status === 'absent_unexcused');
-  const exc = A.filter((a) => a.status === 'absent_excused');
   const sum = (list) => list.reduce((x, a) => x + (+a.missed || 0), 0);
   const rateCls = (r, min) => r == null ? '' : r < min ? 'bad' : r < min + 3 ? 'warn' : 'good';
   const openAct = A.filter((a) => needsAction(a) && deadline(a).open).sort((a, b) => deadline(a).end - deadline(b).end);
@@ -6402,7 +6421,6 @@ function renderAbsences() {
     <div class="card"><div class="k">Zu entschuldigen</div><div class="v ${openAct.length ? 'gval warn' : 'gval good'}">${openAct.length || '✓'}</div></div>
     <div class="card"><div class="k">Abwesend</div><div class="v">${A.length}</div></div>
     <div class="card"><div class="k">Anwesenheit</div><div class="v gval ${cur ? rateCls(cur.semRate, cur.min || 90) : ''}">${cur && cur.semRate != null ? cur.semRate + ' %' : '–'}</div></div></div>`;
-
 
   h += absenceBudget(cur ? M.filter((m) => m.type !== 'Semester' && semOf(m.abbr) === semOf(cur.abbr) && m.total > 0 && m.label) : []);
   h += `<div class="section-title">Übersicht</div>` + renderHeat(A);
@@ -6419,16 +6437,7 @@ function renderAbsences() {
     for (const m of mods) {
       const min = m.min || 90, rate = m.rate ?? 100;
       const { num, name } = splitLabel(m.label);
-      const future = D.lessons.filter((l) => l._ev === m.event && new Date(l.start) > now);
-      const F = future.reduce((x, l) => x + lessonsOf((new Date(l.end) - new Date(l.start)) / 60000), 0);
-      let extra = '';
-      if (false) {
-        const endRate = Math.round(((m.actual || 0) + F) / ((m.total || 0) + F) * 100);
-        const buffer = Math.floor((m.actual || 0) + F - (min / 100) * ((m.total || 0) + F));
-        extra = `<div class="need">${tr('Noch {F} Lekt. geplant · am Ende max. {R}', { F, R: `<b class="gval ${rateCls(endRate, min)}">${endRate} %</b>` })} · ${buffer >= 0 ? tr('noch {B} Lekt. Puffer', { B: `<b>${buffer}</b>` }) : `<b class="gval bad">${tr('Minimum nicht mehr erreichbar')}</b>`}</div>`;
-      } else if (rate < min) {
-        extra = `<div class="need"><b class="gval bad">Unter der Mindestanwesenheit</b> (${min} %)</div>`;
-      }
+      const extra = rate < min ? `<div class="need"><b class="gval bad">Unter der Mindestanwesenheit</b> (${min} %)</div>` : '';
       const lid = (D.mods.get(m.event)?.lessons.find((l) => new Date(l.end) > now) || D.mods.get(m.event)?.lessons.slice(-1)[0])?.id;
       body += `<div class="card gmod amod" style="${sv(m.label)}" ${lid ? `data-lid="${lid}"` : ''}>
         <div class="h"><div class="t">${num ? `<span class="badge">${esc(num)}</span> ` : ''}${esc(name)}</div>
@@ -6452,11 +6461,11 @@ function absenceBudget(mods) {
     const F = future.reduce((x, l) => x + lessonsOf((new Date(l.end) - new Date(l.start)) / 60000), 0);
     if (!F) continue;
     const total = (m.total || 0) + F, can = Math.floor((m.actual || 0) + F - (min / 100) * total);
-    rows.push({ m, F, can, total, min });
+    rows.push({ m, can, total, min });
   }
   if (!rows.length) return '';
   rows.sort((a, b) => a.can - b.can);
-  const html = rows.slice(0, 6).map(({ m, F, can, total, min }) => {
+  const html = rows.slice(0, 6).map(({ m, can, total, min }) => {
     const { num, name } = splitLabel(m.label);
     const allowed = Math.floor(total * (1 - min / 100)), used = Math.max(0, allowed - Math.max(0, can));
     const cls = can < 0 ? 'bad' : can <= 1 ? 'warn' : 'good';
@@ -6480,7 +6489,7 @@ function absRow(a, withDeadline) {
     dl = `<span class="muted">Frist abgelaufen</span>`;
   }
   const old = !withDeadline && needsAction(a) && !deadline(a).open;
-  const inTimetable = D.lessons.some((l) => l.id === a.lesson);
+  const inTimetable = D.lessons.some((l) => String(l.id) === String(a.lesson));
   return `<div class="card xrow arow ${old ? 'old' : i.cls}" ${inTimetable ? `data-lid="${a.lesson}"` : ''} style="${sv(a.label)}">
     <div class="xdate"><small>${WDS[dow(k)]}</small><b>${d.getUTCDate()}</b><small>${MON[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}</small></div>
     <div class="xmain"><div class="t">${esc(name)}</div>
@@ -6500,17 +6509,26 @@ function myBuilding() {
 async function loadRoomDay(k, force) {
   const c = roomState.cache[k];
   if (c && !force && Date.now() - c.ts < 5 * 60 * 1000) return;
-  if (!hasChrome) return;
-  roomState.loading = true; roomState.err = null; render();
+  if (!hasChrome) {
+    roomState.err = 'Raumbelegung nur in der Erweiterung verfügbar';
+    render();
+    return;
+  }
+  roomState.loading = true; roomState.loadingKey = k; roomState.err = null; render();
   try {
     const res = await chrome.runtime.sendMessage({ type: 'roomDay', from: `${k} 00:00`, to: `${keyAdd(k, 1)} 00:00` });
     if (res && res.bookings) {
       roomState.cache[k] = { ts: Date.now(), bookings: res.bookings };
       const keep = Object.fromEntries(Object.entries(roomState.cache).sort((a, b) => b[1].ts - a[1].ts).slice(0, 7));
       chrome.storage.local.set({ roomCache: keep });
-    } else roomState.err = res && res.error === 'needsLogin' ? 'Anmeldung nötig' : (res && res.error) || 'Fehler';
-  } catch (e) { roomState.err = String(e.message || e); }
-  roomState.loading = false; render();
+    } else if (roomState.date === k) {
+      roomState.err = res && res.error === 'needsLogin' ? 'Anmeldung nötig' : (res && res.error) || 'Fehler';
+    }
+  } catch (e) {
+    if (roomState.date === k) roomState.err = String(e.message || e);
+  }
+  if (roomState.loadingKey === k) { roomState.loading = false; roomState.loadingKey = null; }
+  render();
 }
 function floorSort(f) { if (!f) return 99; if (/^EG/i.test(f)) return 0; if (/^UG/i.test(f)) return -1; const m = f.match(/(\d+)/); return m ? +m[1] : 50; }
 
@@ -6612,7 +6630,6 @@ function renderRooms() {
   if (!cache && !roomState.loading && !roomState.err) setTimeout(() => loadRoomDay(k), 0);
 
   const buildings = [...new Set((S.rooms || []).map((r) => r.building).filter((b) => b && !/online|extern/i.test(b)))].sort();
-  const dayStart = new Date(`${k}T00:00:00`);
   // minute → absolute ms in Zurich (assume same offset as noon of that day)
   const noon = new Date(k + 'T12:00:00Z');
   const offsetMin = mod(noon) - 12 * 60;
@@ -6631,7 +6648,7 @@ function renderRooms() {
   ${timePicker(k, hhmm)}<div id="roomsBody">`;
 
   if (roomState.err) h += `<div class="banner" style="margin:10px 0 0"><p>Räume konnten nicht geladen werden: ${esc(roomState.err)}</p></div>`;
-  if (!cache) return h + `<div class="empty">${roomState.loading ? 'Lade Raumbelegung…' : ''}</div>`;
+  if (!cache) return h + `<div class="empty">${roomState.loading ? 'Lade Raumbelegung…' : ''}</div></div>`;
 
   const bookings = cache.bookings;
   const rooms = (S.rooms || []).filter((r) => r.building === roomState.building && r.active);
@@ -6690,7 +6707,7 @@ function renderRooms() {
     }
     h += `</div>`;
   }
-  return h;
+  return h + `</div>`;
 }
 
 // =====================================================================
@@ -6749,7 +6766,7 @@ function openSheet(lid) {
       <h4>Meine Notizen</h4>
       <textarea id="noteBox" placeholder="z.B. Laptop mitnehmen, Kapitel 3 lernen…">${esc(S.notes[l.id] || '')}</textarea>
       <div class="saved" id="savedMsg"></div>
-      ${gr.some((g) => g.exams.length) ? `<h4>Noten</h4><div class="chips">${gr.map((g) => g.exams.map((x) => `<span class="xtag ${examKind(x.label)}">${esc(x.label)} ${x.weight ?? ''}%: ${fmtG(x.grade)}</span>`).join(' ')).join(' ')}</div>` : ''}
+      ${gr.some((g) => (g.exams || []).length) ? `<h4>Noten</h4><div class="chips">${gr.map((g) => (g.exams || []).map((x) => `<span class="xtag ${examKind(x.label)}">${esc(x.label)} ${x.weight ?? ''}%: ${fmtG(x.grade)}</span>`).join(' ')).join(' ')}</div>` : ''}
       <h4>Prüfung in dieser Lektion ${xs.some((x) => x.est) ? '<small>geschätzt</small>' : ''}</h4>
       <div class="chips">
         <button class="chip ${ov && !ov.length ? 'on' : ''}" data-act="exam" data-lab="">Keine</button>
@@ -6803,7 +6820,8 @@ function tipFor(el) {
       ${bs.length ? bs.map((b) => `<div class="r">${hm(new Date(b.start))}–${hm(new Date(b.end))} ${mine.has(b.id) ? '· <b>Du</b>' : b.label ? '· ' + esc(splitLabel(b.label).name) : '· belegt'}</div>`).join('') : 'Ganzer Tag frei'}`;
   }
   if (el.dataset.tipBooking) {
-    const b = JSON.parse(el.dataset.tipBooking);
+    let b;
+    try { b = JSON.parse(el.dataset.tipBooking); } catch (e) { return ''; }
     return `<b>${hm(new Date(b.s))}–${hm(new Date(b.e))}</b><div class="r">${b.mine ? 'Deine Lektion: ' + esc(splitLabel(b.l).name) : b.l ? esc(b.l) : 'Andere Klasse (Details nicht sichtbar)'}</div>`;
   }
   return '';
@@ -7029,7 +7047,7 @@ function render() {
   const setup = hasChrome && (!S.setupDone || S.showSetup);
   $('tabs').hidden = setup;
   if (setup) setHTML($('banner'), '');
-  setHTML(v, setup ? ((!S.setupDone && !S.privacyOk) || S.showPrivacy ? renderPrivacy() : renderSetup()) : S.tab === 'week' ? renderWeek() : S.tab === 'exams' ? renderExams() : S.tab === 'grades' ? renderGrades() : S.tab === 'absences' ? renderAbsences() : renderRooms() + '</div>');
+  setHTML(v, setup ? ((!S.setupDone && !S.privacyOk) || S.showPrivacy ? renderPrivacy() : renderSetup()) : S.tab === 'week' ? renderWeek() : S.tab === 'exams' ? renderExams() : S.tab === 'grades' ? renderGrades() : S.tab === 'absences' ? renderAbsences() : renderRooms());
   document.body.dataset.tab = setup ? 'settings' : S.tab;
 
   v.scrollTop = scroll;
@@ -7042,7 +7060,7 @@ function render() {
   const hs = $('heatScroll');
   if (hs) {
     // squares grow to fill the card (min 12 px → scrolls on small screens, max 22 px)
-    const heat = hs.firstElementChild, weeks = heat.children.length - 1;
+    const heat = hs.firstElementChild, weeks = Math.max(1, heat.children.length - 1);
     const cs = Math.max(MOBILE ? 14 : 12, Math.min(26, Math.floor((hs.clientWidth - 24) / weeks - 3)));
     heat.style.setProperty('--cs', cs + 'px');
     heat.classList.toggle('fit', heat.scrollWidth <= hs.clientWidth);
@@ -7056,11 +7074,16 @@ function render() {
 }
 
 function persist(obj) {
-  if (!hasChrome) return Promise.resolve();
+  if (!hasChrome) return Promise.resolve(true);
   return chrome.runtime.sendMessage({ type: 'deviceSyncWrite', patch: obj }).then((r) => {
     if (!r || r.error) throw new Error(r?.error || 'save-failed');
     return true;
-  }).catch(() => { const el = $('savedMsg'); if (el) el.textContent = tr('Speichern fehlgeschlagen'); return false; });
+  }).catch(() => {
+    const el = $('savedMsg');
+    if (el) el.textContent = tr('Speichern fehlgeschlagen');
+    else toast(tr('Speichern fehlgeschlagen'));
+    return false;
+  });
 }
 
 document.addEventListener('click', (ev) => {
@@ -7079,7 +7102,7 @@ document.addEventListener('click', (ev) => {
     else if (act === 'next') { weekOffset++; render(); }
     else if (act === 'today') { weekOffset = 0; showPast = !P('foldPast'); render(); }
     else if (act === 'demo-start' || act === 'demo-exit') {
-      chrome.runtime.sendMessage({ type: act === 'demo-start' ? 'demoStart' : 'demoExit' }).then(r => { if (r?.error) toast(r.error); else location.reload(); });
+      chrome.runtime.sendMessage({ type: act === 'demo-start' ? 'demoStart' : 'demoExit' }).then((r) => { if (r?.error) toast(r.error); else location.reload(); });
     }
     else if (act === 'login') { setupState.loginOpened = true; chrome.runtime.sendMessage({ type: 'openLogin' }); render(); }
     else if (act === 'teachers') { chrome.runtime.sendMessage({ type: 'learnTeachers' }).catch(() => {}); a.textContent = 'Läuft im Hintergrund (~30 s)…'; a.disabled = true; }
@@ -7106,7 +7129,7 @@ document.addEventListener('click', (ev) => {
     else if (act === 'close') closeSheet();
     else if (act === 'openl') openSheet(a.dataset.lid);
     else if (act === 'update-go') { startUpdate(); if (PLATFORM === 'android' || PLATFORM === 'desktop') { a.textContent = tr('Lädt…'); a.disabled = true; } }
-    else if (act === 'update-later') { setPref('updateDismissed', S.updateInfo.latest); renderStatus(); }
+    else if (act === 'update-later') { if (S.updateInfo?.latest) setPref('updateDismissed', S.updateInfo.latest); renderStatus(); }
     else if (act === 'togglepast') { showPast = !showPast; render(); }
     else if (act === 'hday') { heatSel = a.dataset.k; render(); }
     else if (act === 'stab') {
@@ -7116,10 +7139,12 @@ document.addEventListener('click', (ev) => {
     }
     else if (act === 'exam' || act === 'exam-reset') {
       const lid = $('sheet').dataset.sheetLid;
+      const lesson = D.lessons.find((l) => l.id === lid);
+      if (!lesson) return;
       if (act === 'exam-reset') delete S.examOverrides[lid];
       else {
         const lab = a.dataset.lab;
-        const cur = S.examOverrides[lid] || examsOf(D.lessons.find((l) => l.id === lid)).map((x) => x.label);
+        const cur = S.examOverrides[lid] || examsOf(lesson).map((x) => x.label);
         S.examOverrides[lid] = !lab ? [] : cur.includes(lab) ? cur.filter((x) => x !== lab) : [...cur, lab];
       }
       persist({ examOverrides: { [lid]: S.examOverrides[lid] ?? null } });
@@ -7165,17 +7190,18 @@ document.addEventListener('input', (ev) => {
 let roomBodyQueued = false;
 function updateRoomsBody() {
   const body = $('roomsBody'); if (!body || S.tab !== 'rooms') return;
-  const doc = parser.parseFromString('<!doctype html><body>' + renderRooms() + '</div>', 'text/html');
+  const doc = parser.parseFromString('<!doctype html><body>' + renderRooms(), 'text/html');
   const fresh = doc.getElementById('roomsBody'); if (!fresh) return;
   body.replaceChildren(...fresh.childNodes);
   if (window.translateDom) translateDom(body);
   $('view').__html = '';   // the next full render must draw again
 }
 document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.target.matches('textarea, input, select') || e.target.isContentEditable) return;
   if (e.key === 'Escape' && !$('sheetWrap').hidden) closeSheet();
-  if (S.tab === 'week' && e.key === 'ArrowLeft') { weekOffset--; render(); }
-  if (S.tab === 'week' && e.key === 'ArrowRight') { weekOffset++; render(); }
+  const inSetup = hasChrome && (!S.setupDone || S.showSetup);
+  if (!inSetup && S.tab === 'week' && e.key === 'ArrowLeft') { weekOffset--; render(); }
+  if (!inSetup && S.tab === 'week' && e.key === 'ArrowRight') { weekOffset++; render(); }
 });
 // ↻ is the only thing that may show a sign-in page: one that waits hidden, or a new one if needed
 $('btnRefresh').onclick = () => { if (hasChrome) chrome.runtime.sendMessage({ type: 'refresh', force: true, interactive: true }).catch(() => {}); if (S.tab === 'rooms') loadRoomDay(roomState.date, true); };
@@ -7209,6 +7235,7 @@ async function load() {
     showPast = !P('foldPast');
     const st = P('startTab');
     if (st && st !== 'last') S.tab = st;
+    else if (s.uiTab) S.tab = s.uiTab;
     const h = location.hash.slice(1); if (['week', 'exams', 'grades', 'absences', 'rooms'].includes(h)) S.tab = h;
   }
   MODS = s.modules && Object.keys(s.modules).length ? s.modules
@@ -7219,7 +7246,6 @@ async function load() {
 }
 
 if (hasChrome) {
-  chrome.storage.local.get(['uiTab', 'prefs']).then(({ uiTab, prefs }) => { if (uiTab && (!prefs || !prefs.startTab || prefs.startTab === 'last')) S.tab = uiTab; });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.lastAttempt) S.lastAttempt = changes.lastAttempt.newValue;
@@ -7273,7 +7299,7 @@ function applyLook() {
   r.dataset.size = P('size');
   window.setLang(P('lang'));
   translateStatic();
-  try { localStorage.setItem(LOOK_KEY, JSON.stringify({ style, mode, acc, mono: P('mono'), corners: P('corners'), size: P('size'), lang: P('lang') })); } catch (e) {}
+  try { localStorage.setItem(LOOK_KEY, JSON.stringify({ style, mode, acc, mono: P('mono'), themeLogo: P('themeLogo'), corners: P('corners'), size: P('size'), lang: P('lang') })); } catch (e) {}
   if (typeof applyCustomTheme === 'function') { if (!themePreview) adoptSyncedTheme(); applyCustomTheme(); }
   tellBars();
 }
@@ -7415,7 +7441,7 @@ function renderSettings({ acc, ab, zp, user }) {
 
 // ---------- events ----------
 function parseVal(v) { return v === 'true' ? true : v === 'false' ? false : v !== '' && !isNaN(+v) && !/^#/.test(v) ? +v : v; }
-const LOOK_KEYS = ['style', 'theme', 'accent', 'mono', 'corners', 'size', 'lang', 'customTheme'];
+const LOOK_KEYS = ['style', 'theme', 'accent', 'mono', 'themeLogo', 'corners', 'size', 'lang', 'customTheme'];
 function prefChanged(k) {
   if (LOOK_KEYS.includes(k)) applyLook();
   if (k === 'foldPast') showPast = !P('foldPast');
@@ -7441,7 +7467,7 @@ document.addEventListener('click', (ev) => {
     for (const b of document.querySelectorAll('.set-nav button')) b.classList.toggle('on', b.dataset.sec === setSec);
   }
   else if (act === 'notif-test') { chrome.runtime.sendMessage({ type: 'testNotify' }).catch(() => {}); a.textContent = tr('Gesendet ✓'); }
-  else if (act === 'notif-perm') chrome.runtime.sendMessage({ type: 'notifPermission' }).catch(() => {});
+  else if (act === 'notif-perm') chrome.runtime.sendMessage({ type: 'notifPermission' }).catch(() => {});   // iPhone app: gm-bridge.js asks
   else if (act === 'sync-now') { chrome.runtime.sendMessage({ type: 'refresh', force: true }).catch(() => {}); a.textContent = tr('Läuft…'); }
   else if (act === 'export-notes') exportNotes(a);
   else if (act === 'update-check') {
@@ -7468,11 +7494,14 @@ window.addEventListener('app-permission', (e) => { window.__notifPerm = e.detail
 
 // highlight the category that is currently on screen
 document.addEventListener('scroll', () => {
+  if (!S.showSetup) return;
   const secs = document.querySelectorAll('.set-sec');
-  if (!secs.length) return;
-  const top = ($('view').getBoundingClientRect().top || 0) + 70;
+  const v = $('view');
+  if (!secs.length || !v) return;
+  const top = (v.getBoundingClientRect().top || 0) + 70;
   let cur = secs[0].dataset.sec;
-  for (const s of secs) if (s.getBoundingClientRect().top <= top) cur = s.dataset.sec;
+  if (v.scrollTop + v.clientHeight >= v.scrollHeight - 4) cur = secs[secs.length - 1].dataset.sec;
+  else for (const s of secs) if (s.getBoundingClientRect().top <= top) cur = s.dataset.sec;
   if (cur !== setSec) {
     setSec = cur;
     for (const b of document.querySelectorAll('.set-nav button')) b.classList.toggle('on', b.dataset.sec === setSec);
@@ -7858,6 +7887,7 @@ if (location.hash === '#theme') {
 
 // ---------- sync-ui.js ----------
 // Recovery keys stay outside the ordinary UI state and are displayed only on request.
+const DEFAULT_SERVER = 'https://wiss-stundenplan-sync.onrender.com';
 let syncUI = { code: '', pair: null, error: '', busy: false, deleteArmed: false };
 const SYNC_ERRORS = {
   'invalid-code': 'Der Verbindungscode ist ungültig.', 'invalid-server': 'Bitte eine gültige Render-Adresse eingeben.',
@@ -7876,6 +7906,7 @@ const SYNC_ERRORS = {
 function renderDeviceSync() {
   if (S.demoMode) return `<p>${tr('Im Demokonto ist die Gerätesynchronisation deaktiviert.')}</p>`;
   queueMicrotask(drawSyncQR);
+  if (syncUI.pair && syncUI.pair.expires <= Date.now()) syncUI.pair = null;
   const cfg = S.deviceSync || {}, connected = cfg.status && cfg.status !== 'off';
   const statuses = { off: 'Aus', pending: 'Änderungen warten', syncing: 'Wird synchronisiert…', synced: 'Synchronisiert', error: 'Synchronisation fehlgeschlagen' };
   const btn = (act, text, cls = 'ghost') => `<button class="btn ${cls}" data-act="${act}" ${syncUI.busy ? 'disabled' : ''}>${tr(text)}</button>`;
@@ -7900,7 +7931,7 @@ function renderDeviceSync() {
         <div class="sync-joinrow"><input id="syncJoin" class="pair-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX">${btn('device-join', 'Verbinden', 'btn')}</div>
         <small>${tr('Dort unter Sync auf «Gerät hinzufügen» tippen.')}</small></div>
       ${err}
-      <details class="sync-more"><summary>${tr('Server')}</summary><label class="sync-label"><input id="syncServer" type="url" value="https://wiss-stundenplan-sync.onrender.com" autocomplete="off" aria-label="${tr('Sync-Server')}"></label></details>${privacy}`;
+      <details class="sync-more"><summary>${tr('Server')}</summary><label class="sync-label"><input id="syncServer" type="url" value="${DEFAULT_SERVER}" autocomplete="off" aria-label="${tr('Sync-Server')}"></label></details>${privacy}`;
   }
   const st = cfg.status === 'error' || error ? 'bad' : cfg.status === 'synced' ? 'ok' : 'busy';
   return `<div class="sync-status ${st}"><i></i><div><b>${tr(statuses[cfg.status] || 'Aus')}</b>${cfg.lastSuccess ? `<small>${tr('Zuletzt: {T}', { T: ago(cfg.lastSuccess) })}</small>` : ''}</div>
@@ -7912,10 +7943,10 @@ function renderDeviceSync() {
     <details class="sync-more" ${syncUI.deleteArmed ? 'open' : ''}><summary>${tr('Trennen oder löschen')}</summary><p class="shint" data-raw>${esc(cfg.server || '')}</p><div class="sync-actions">${btn('device-disconnect', 'Gerät trennen')}${btn(syncUI.deleteArmed ? 'device-delete-confirm' : 'device-delete', syncUI.deleteArmed ? 'Wirklich löschen?' : 'Daten löschen', 'danger')}</div></details>`;
 }
 function pairBlock() {
-  if (!syncUI.pair) return '';
-  const left = Math.max(0, Math.round((syncUI.pair.expires - Date.now()) / 60000));
+  if (!syncUI.pair || syncUI.pair.expires <= Date.now()) { syncUI.pair = null; return ''; }
+  const left = Math.max(1, Math.round((syncUI.pair.expires - Date.now()) / 60000));
   return `<div class="pair-card" role="status"><small>${tr('Auf dem neuen Gerät eingeben')}</small><div class="pair-code" data-raw>${esc(syncUI.pair.code)}</div>
-    <p class="shint">${tr('Gilt {M} Min., nur einmal.', { M: left || 1 })}</p>
+    <p class="shint">${tr('Gilt {M} Min., nur einmal.', { M: left })}</p>
     <div class="sync-actions"><button class="btn ghost" data-act="device-pair-copy">${tr('Kopieren')}</button><button class="btn ghost" data-act="device-pair-hide">${tr('Fertig')}</button></div></div>`;
 }
 function drawSyncQR() {
@@ -7930,8 +7961,10 @@ async function syncMessage(type, fields = {}) {
   return result;
 }
 function requestSyncPermission(server) {
-  const request = { origins: [WissSyncCore.endpoint(server) + '/*'] };
-  if (chrome.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions?.optional) request.data_collection = ['personalCommunications'];
+  const origin = WissSyncCore.endpoint(server) + '/*';
+  if (typeof chrome === 'undefined' || !chrome.permissions?.request) return Promise.resolve(true);
+  const request = { origins: [origin] };
+  if (chrome.runtime.getManifest?.().browser_specific_settings?.gecko?.data_collection_permissions?.optional) request.data_collection = ['personalCommunications'];
   return chrome.permissions.request(request);
 }
 document.addEventListener('click', (ev) => {
@@ -7941,7 +7974,8 @@ document.addEventListener('click', (ev) => {
   if (act === 'device-code-hide') { syncUI.code = ''; render(); return; }
   if (act === 'device-pair-hide') { syncUI.pair = null; render(); return; }
   if (act === 'device-pair-copy') { navigator.clipboard?.writeText(syncUI.pair?.code || '').catch(() => {}); a.textContent = tr('Kopiert'); return; }
-  const join = document.getElementById('syncJoin')?.value.trim(), server = document.getElementById('syncServer')?.value.trim();
+  if (act === 'device-code-copy') { navigator.clipboard?.writeText(syncUI.code || '').catch(() => {}); a.textContent = tr('Kopiert'); return; }
+  const join = document.getElementById('syncJoin')?.value.trim() || '', server = document.getElementById('syncServer')?.value.trim() || DEFAULT_SERVER;
   let perm;
   // The browser closes the popup while it asks for permission. Remember what was pressed,
   // so the background can finish the step once permission is given (no second click).
@@ -7949,10 +7983,13 @@ document.addEventListener('click', (ev) => {
   try {
     if (act === 'device-enable') { remember('enable', server); perm = requestSyncPermission(server); }
     if (act === 'device-join') {
-      if (WissSyncCore.isPairCode(join)) { const srv = server || 'https://wiss-stundenplan-sync.onrender.com'; remember('pair', srv, join); perm = requestSyncPermission(srv); }
+      if (WissSyncCore.isPairCode(join)) { remember('pair', server, join); perm = requestSyncPermission(server); }
       else {
-        const p = String(join).split('.'); if (p.length !== 4 || p[0] !== 'WISS1') throw new Error('invalid-code');
-        remember('join', '', join); perm = requestSyncPermission(new TextDecoder().decode(WissSyncCore.unb64(p[1])));
+        const p = join.split('.'); if (p.length !== 4 || p[0] !== 'WISS1') throw new Error('invalid-code');
+        let srv;
+        try { srv = WissSyncCore.endpoint(new TextDecoder('utf-8', { fatal: true }).decode(WissSyncCore.unb64(p[1]))); }
+        catch { throw new Error('invalid-code'); }
+        remember('join', '', join); perm = requestSyncPermission(srv);
       }
     }
   } catch (e) { syncUI.error = e.message; render(); return; }
@@ -7962,7 +7999,7 @@ document.addEventListener('click', (ev) => {
     try { await chrome.storage.session?.remove('syncIntent'); } catch (e) {}
     if (!granted) throw new Error('permission-denied');
     if (act === 'device-join' && WissSyncCore.isPairCode(join)) {
-      await syncMessage('deviceSyncPairJoin', { server: server || 'https://wiss-stundenplan-sync.onrender.com', code: join });
+      await syncMessage('deviceSyncPairJoin', { server, code: join });
     } else if (act === 'device-enable' || act === 'device-join') {
       const r = await syncMessage('deviceSyncConnect', act === 'device-join' ? { code: join } : { server }); syncUI.code = r.recovery || '';
     } else if (act === 'device-pair') {
@@ -7971,7 +8008,6 @@ document.addEventListener('click', (ev) => {
     else if (act === 'device-disconnect') { await syncMessage('deviceSyncDisconnect'); syncUI.code = ''; }
     else if (act === 'device-delete-confirm') { await syncMessage('deviceSyncDelete'); syncUI.code = ''; }
     else if (act === 'device-code') syncUI.code = (await syncMessage('deviceSyncRecovery')).recovery;
-    else if (act === 'device-code-copy') await navigator.clipboard.writeText(syncUI.code);
     else if (act === 'device-note-restore') {
       const c = S.syncConflicts?.[Number(a.dataset.index)]; if (c) await syncMessage('deviceSyncWrite', { patch: { notes: { [c.key]: c.value } } });
     }
@@ -7990,7 +8026,7 @@ document.addEventListener('click', (e) => { if (['setup-close', 'setup-done'].in
     await chrome.storage.session.remove('syncDone');
     if (syncDone.error) syncUI.error = syncDone.error;
     else if (syncDone.showRecovery) syncUI.code = (await syncMessage('deviceSyncRecovery')).recovery || '';
-    const open = () => { if (!document.getElementById('set-sync')) document.getElementById('btnSettings')?.click(); setTimeout(() => { render(); document.getElementById('set-sync')?.scrollIntoView({ block: 'start' }); }, 120); };
+    const open = () => { if (!document.getElementById('set-sync')) document.getElementById('btnSettings')?.click(); setTimeout(() => { if (typeof render === 'function') render(); document.getElementById('set-sync')?.scrollIntoView({ block: 'start' }); }, 120); };
     if (document.readyState === 'complete') setTimeout(open, 300); else addEventListener('load', () => setTimeout(open, 300));
   } catch (e) {}
 })();
@@ -8060,7 +8096,9 @@ document.addEventListener('click', (e) => { if (['setup-close', 'setup-done'].in
   function place(pop, anchor, minWidth) {
     const r = anchor.getBoundingClientRect();
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
-    pop.style.minWidth = Math.max(minWidth ? r.width : 0, 0) + 'px';
+    const maxW = Math.max(120, vw - 16);
+    pop.style.maxWidth = maxW + 'px';
+    pop.style.minWidth = Math.min(Math.max(minWidth ? r.width : 0, 0), maxW) + 'px';
     pop.style.left = '0px'; pop.style.top = '0px';
     const pw = pop.offsetWidth, ph = pop.offsetHeight;
     let left = Math.min(Math.max(8, r.left), vw - pw - 8);
@@ -8117,9 +8155,11 @@ document.addEventListener('click', (e) => { if (['setup-close', 'setup-done'].in
       label.textContent = o ? o.textContent : '';
       label.classList.toggle('ph', !o || o.value === '' && sel.options.length > 1);
       btn.disabled = sel.disabled;
+      if (sel.disabled && open && open.anchor === btn) closePop(false);
     };
     sync();
     sel.addEventListener('change', sync);
+    new MutationObserver(sync).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'], characterData: true });
 
     btn.addEventListener('click', () => {
       if (open && open.anchor === btn) { closePop(true); return; }
@@ -8202,9 +8242,14 @@ document.addEventListener('click', (e) => { if (['setup-close', 'setup-done'].in
     const label = el('span', 'dd-label');
     btn.append(icon(I_CAL), label);
     inp.after(btn);
-    const sync = () => { label.textContent = fmtDate(inp.value); };
+    const sync = () => {
+      label.textContent = fmtDate(inp.value);
+      btn.disabled = inp.disabled;
+      if (inp.disabled && open && open.anchor === btn) closePop(false);
+    };
     sync();
     inp.addEventListener('change', sync);
+    new MutationObserver(sync).observe(inp, { attributes: true, attributeFilter: ['disabled'] });
 
     btn.addEventListener('click', () => {
       if (open && open.anchor === btn) { closePop(true); return; }

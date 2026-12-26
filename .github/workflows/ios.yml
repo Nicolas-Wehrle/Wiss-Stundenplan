@@ -1,0 +1,88 @@
+# Builds the iPhone app on a GitHub Mac (nobody needs an own Mac). See "ios app/README.md".
+#  - every change to the app or the shared code: test build without signing
+#  - by hand: also a simulator screenshot, and with "upload" a signed build for App Store Connect
+name: iPhone app
+
+on:
+  push:
+    branches: [main]
+    paths: ['ios app/**', 'chrome addon/**', 'iphone/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Sign the app and upload it to App Store Connect (needs the ASC_ secrets)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: ios app
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Web code from this checkout
+        run: bash scripts/update-web.sh --local
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project Wiss_Stundenplan.xcodeproj -scheme Wiss_Stundenplan -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO build | grep -E "error:|warning: .*(Swift|deprecated)|BUILD" || exit 1
+      - name: Start it and take a screenshot
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" "$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app | head -1)"
+          xcrun simctl launch "$id" dandev.Wiss-Stundenplan
+          sleep 25
+          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/iphone.png"
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          name: iphone-screenshot
+          path: ${{ runner.temp }}/iphone.png
+
+  upload:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - name: Web code from this checkout
+        run: bash scripts/update-web.sh --local
+      - name: Sign and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do [ -n "${!v}" ] || { echo "::error::The secret $v is missing, see ios app/README.md"; exit 1; }; done
+          key="$RUNNER_TEMP/asc.p8"; trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key")
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          team=$(grep -m1 -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' Wiss_Stundenplan.xcodeproj/project.pbxproj | awk '{print $3}')
+          plist="$RUNNER_TEMP/export.plist"
+          plutil -create xml1 "$plist"
+          plutil -insert method -string app-store-connect "$plist"
+          plutil -insert destination -string upload "$plist"
+          plutil -insert signingStyle -string automatic "$plist"
+          plutil -insert teamID -string "$team" "$plist"
+          xcodebuild -project Wiss_Stundenplan.xcodeproj -scheme Wiss_Stundenplan -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" "${auth[@]}" archive -quiet
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$plist" "${auth[@]}"

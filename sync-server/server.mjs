@@ -100,6 +100,19 @@ export function createServer(store, { allowedOrigins = ['https://wiss.tocco.ch']
   return server;
 }
 
+// Save first: open uploads are waiting for exactly that commit. Then give their answers a moment to go out.
+export async function shutdown(server, store, graceMs = 5000) {
+  const drained = new Promise((resolve) => server.close(resolve));
+  server.closeIdleConnections?.();
+  try { await store.close(); }
+  finally {
+    let timer;
+    const idle = setInterval(() => server.closeIdleConnections?.(), 50);   // answered, but kept open by the client
+    await Promise.race([drained, new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
+    clearInterval(idle); clearTimeout(timer); server.closeAllConnections();
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const repo = new GitHubRepository({ repo: process.env.SYNC_DATA_REPO, token: process.env.GITHUB_TOKEN, branch: process.env.SYNC_DATA_BRANCH || 'main' });
   const store = new DurableStore(repo);
@@ -111,13 +124,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let stopping = false;
   const stop = async () => {
     if (stopping) return; stopping = true; clearInterval(cleanup);
-    await new Promise((resolve) => {
-      const force = setTimeout(() => { server.closeAllConnections(); resolve(); }, 10000);
-      force.unref?.();
-      server.close(() => { clearTimeout(force); resolve(); });
-      server.closeIdleConnections?.();
-    });
-    await store.close();
+    await shutdown(server, store);
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
