@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parent.parent
-UPDATED = {'de': '20. November 2026', 'en': '20 November 2026'}
+UPDATED = {'de': '26. Dezember 2026', 'en': '26 December 2026'}
 GH = 'https://github.com/Nicolas-Wehrle/Wiss-Stundenplan'
 NAME = 'Erix Stundenplan'   # the app's public name
 MAIL = 'stundenplan@severinwehrle.dev'
@@ -36,7 +36,7 @@ PRIVACY = {
                 CONTACT['de'],
             ]),
             ('Was gespeichert wird', [
-                'Die App lädt aus dem Extranet dieselben Daten, die du im Extranet siehst: Stundenplan, Prüfungen, Noten, Absenzen, Räume und deinen Benutzernamen. Dazu deine Notizen und Einstellungen.',
+                'Die App lädt aus dem Extranet dieselben Daten, die du im Extranet siehst: Stundenplan, Prüfungen, Noten, Absenzen, Räume und deinen Benutzernamen. Dazu deine Notizen, Aufgaben und Einstellungen.',
                 'Alles bleibt auf deinem Gerät und wird nur dafür gebraucht, es dir anzuzeigen. Wir bekommen nichts davon, und nichts wird ausgewertet oder verkauft.',
             ]),
             ('Anmeldung', [
@@ -57,7 +57,7 @@ PRIVACY = {
             ]),
             ('Sync (freiwillig)', [
                 ['Aus, bis du ihn einschaltest.',
-                 'Übertragen werden nur Notizen, Prüfungskorrekturen und einige Einstellungen. Nie Noten, Absenzen, Stundenplan oder Login.',
+                 'Übertragen werden nur Notizen, Aufgaben, welche Absenzen du als «beantragt» markiert hast, Prüfungskorrekturen und einige Einstellungen. Nie Noten, die Absenzen selbst, Stundenplan oder Login.',
                  'Alles wird auf deinem Gerät verschlüsselt. Der Server und die Sicherung auf GitHub sehen nur verschlüsselte Daten.',
                  'Nach 365 Tagen ohne Sync wird dein Konto automatisch gelöscht. Unter «Sync» kannst du es jederzeit selbst löschen.'],
             ]),
@@ -90,7 +90,7 @@ PRIVACY = {
                 CONTACT['en'],
             ]),
             ('What is stored', [
-                'From the extranet the app loads the same data you see in the extranet: timetable, exams, grades, absences, rooms and your username. Plus your notes and settings.',
+                'From the extranet the app loads the same data you see in the extranet: timetable, exams, grades, absences, rooms and your username. Plus your notes, homework and settings.',
                 'All of it stays on your device and is only used to show it to you. We get none of it, and nothing is analysed or sold.',
             ]),
             ('Signing in', [
@@ -111,7 +111,7 @@ PRIVACY = {
             ]),
             ('Sync (optional)', [
                 ['Off until you turn it on.',
-                 'Only notes, exam corrections and some settings are transferred. Never grades, absences, timetable or login.',
+                 'Only notes, homework, which absences you marked as "requested", exam corrections and some settings are transferred. Never grades, the absences themselves, timetable or login.',
                  'Everything is encrypted on your device. The server and the backup on GitHub only see encrypted data.',
                  'After 365 days without syncing, your account is deleted automatically. You can delete it yourself any time under "Sync".'],
             ]),

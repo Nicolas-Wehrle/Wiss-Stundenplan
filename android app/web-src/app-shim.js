@@ -135,6 +135,7 @@
     installUpdate: (url) => H.installUpdate(String(url)),
     openExternal: (url) => H.openExternal(String(url)),
     bars: (dark, rgb) => H.setBars && H.setBars(!!dark, String(rgb || '')),
+    saveFile: async (name, mime, text) => { H.saveFile(String(name), String(mime), String(text)); },
     signOut: async () => { try { if (H.signOut) H.signOut(); } catch (e) {} }
   };
 

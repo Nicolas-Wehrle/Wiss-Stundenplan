@@ -6,7 +6,7 @@
     vault ||= { get: async () => (await storage.get('syncSecret')).syncSecret, set: (v) => storage.set({ syncSecret: v }) };
     let queue = Promise.resolve(), running = null, connecting = false, generation = 0, cancel = null;
     const serial = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
-    const state = () => storage.get(['notes', 'examOverrides', 'prefs', 'zpRule', 'abschluss', 'deviceSync', 'syncMeta', 'syncConflicts']);
+    const state = () => storage.get([...C.MAPS, 'prefs', 'zpRule', 'abschluss', 'deviceSync', 'syncMeta', 'syncConflicts']);
     async function metadata(s) {
       if (s.syncMeta) { C.validate(s.syncMeta.doc, false); return s.syncMeta; }
       return { device: C.random(12), revision: 0, clock: 0, doc: C.snapshot(s) };
@@ -16,17 +16,18 @@
     function stamp(meta, group, key, value) {
       const deleted = value === null || value === undefined;
       if (!C.safeKey(key) || (!deleted && !C.validValue(group, key, value))) throw new Error('invalid-package');
-      const prev = meta.doc[group][key];
+      const prev = meta.doc[group]?.[key];
+      if (!prev && deleted) return false;   // was never there
       if (prev && prev.deleted === deleted && (deleted || C.equal(prev.value, value))) return false;
       meta.clock = Math.max(clock(), (meta.clock || 0) + 1);
-      meta.doc[group][key] = { at: meta.clock, device: meta.device, deleted, ...(deleted ? {} : { value: structuredClone(value) }) };
+      (meta.doc[group] ||= {})[key] = { at: meta.clock, device: meta.device, deleted, ...(deleted ? {} : { value: structuredClone(value) }) };
       meta.revision++; return true;
     }
     async function write(patch) {
       return serial(async () => {
         const s = await state(), meta = await metadata(s), out = {}, prev = meta.revision;
         // Map patches are individual keys; null explicitly deletes a key.
-        for (const g of ['notes', 'examOverrides']) if (patch[g] && typeof patch[g] === 'object' && !Array.isArray(patch[g])) {
+        for (const g of C.MAPS) if (patch[g] && typeof patch[g] === 'object' && !Array.isArray(patch[g])) {
           out[g] = { ...(s[g] || {}) };
           for (const [k, v] of Object.entries(patch[g])) {
             stamp(meta, g, k, v); if (v == null) delete out[g][k]; else out[g][k] = v;
@@ -41,7 +42,7 @@
           stamp(meta, 'settings', k, v); out[k] = patch[k];
         }
         // Other local-only UI fields are deliberately outside the encrypted document.
-        for (const k of ['uiTab', 'roomCache', 'modules', 'setupDone', 'privacyOk', 'themeLibrary']) if (Object.hasOwn(patch, k)) out[k] = patch[k];
+        for (const k of ['uiTab', 'roomCache', 'modules', 'setupDone', 'privacyOk', 'themeLibrary', 'qvInput', 'examPlan']) if (Object.hasOwn(patch, k)) out[k] = patch[k];
         C.validate(meta.doc, false); out.syncMeta = meta;
         if (meta.revision !== prev && s.deviceSync?.enabled) out.deviceSync = { ...s.deviceSync, status: 'pending', error: null };
         await storage.set(out);
@@ -95,7 +96,7 @@
         const s = await state(), meta = await metadata(s), merged = C.merge(meta.doc, remote);
         meta.doc = merged.doc;
         // Clock follows observed edits, including tombstones.
-        for (const g of C.GROUPS) for (const r of Object.values(meta.doc[g])) meta.clock = Math.max(meta.clock || 0, r.at);
+        for (const g of C.GROUPS) for (const r of Object.values(meta.doc[g] || {})) meta.clock = Math.max(meta.clock || 0, r.at);
         const conflicts = [...(s.syncConflicts || [])];
         for (const c of merged.conflicts) if (!conflicts.some((x) => C.equal(x, c))) conflicts.push(c);
         const out = C.materialize(meta.doc, s);

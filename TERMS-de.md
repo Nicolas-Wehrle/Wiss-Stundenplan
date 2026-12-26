@@ -1,6 +1,6 @@
 # Nutzungsbedingungen: Erix Stundenplan
 
-Stand: 20. November 2026. English version: [TERMS.md](TERMS.md).
+Stand: 26. Dezember 2026. English version: [TERMS.md](TERMS.md).
 
 Die Regeln für Erix Stundenplan, in allen Versionen.
 

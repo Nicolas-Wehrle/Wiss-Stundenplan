@@ -1,6 +1,6 @@
 # Datenschutzerklärung: Erix Stundenplan
 
-Stand: 20. November 2026. English version: [PRIVACY.md](PRIVACY.md).
+Stand: 26. Dezember 2026. English version: [PRIVACY.md](PRIVACY.md).
 
 Gilt für alle Versionen von Erix Stundenplan: Chrome, Firefox, Android, Windows, macOS, Linux, iPhone, die Synchronisation und diese Website.
 
@@ -19,7 +19,7 @@ Kontakt: stundenplan@severinwehrle.dev
 
 ## Was gespeichert wird
 
-Die App lädt aus dem Extranet dieselben Daten, die du im Extranet siehst: Stundenplan, Prüfungen, Noten, Absenzen, Räume und deinen Benutzernamen. Dazu deine Notizen und Einstellungen.
+Die App lädt aus dem Extranet dieselben Daten, die du im Extranet siehst: Stundenplan, Prüfungen, Noten, Absenzen, Räume und deinen Benutzernamen. Dazu deine Notizen, Aufgaben und Einstellungen.
 
 Alles bleibt auf deinem Gerät und wird nur dafür gebraucht, es dir anzuzeigen. Wir bekommen nichts davon, und nichts wird ausgewertet oder verkauft.
 
@@ -46,7 +46,7 @@ Erinnerungen und Hinweise auf neue Noten berechnet die App auf deinem Gerät. Da
 ## Sync (freiwillig)
 
 - Aus, bis du ihn einschaltest.
-- Übertragen werden nur Notizen, Prüfungskorrekturen und einige Einstellungen. Nie Noten, Absenzen, Stundenplan oder Login.
+- Übertragen werden nur Notizen, Aufgaben, welche Absenzen du als «beantragt» markiert hast, Prüfungskorrekturen und einige Einstellungen. Nie Noten, die Absenzen selbst, Stundenplan oder Login.
 - Alles wird auf deinem Gerät verschlüsselt. Der Server und die Sicherung auf GitHub sehen nur verschlüsselte Daten.
 - Nach 365 Tagen ohne Sync wird dein Konto automatisch gelöscht. Unter «Sync» kannst du es jederzeit selbst löschen.
 

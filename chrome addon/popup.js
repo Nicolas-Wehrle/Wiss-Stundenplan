@@ -30,7 +30,7 @@ let S = {
 // user settings (Einstellungen) – stored as one object under 'prefs'
 const PREF_DEFAULTS = {
   lang: 'de', theme: 'system', style: 'standard', accent: '', mono: false, corners: 'round', size: 'm', startTab: 'last', foldPast: true,
-  notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true, notifyChanges: true,
+  notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true, notifyChanges: true, notifyExams: true, notifyExamDays: 3, notifyTasks: true,
   targetGrade: 5, gradeStep: 0.5, syncMinutes: 20, showNextExam: true, motion: true, themeLogo: true, bgLogin: true, customTheme: null
 };
 const P = (k) => (S.prefs && S.prefs[k] !== undefined ? S.prefs[k] : PREF_DEFAULTS[k]);
@@ -559,10 +559,10 @@ function renderWeek() {
   if (grid && window.innerWidth >= 1100) {
     // big screen: today and the next exams on the left, the week on the right
     const tk = todayKey(), up = D.examList.filter((x) => x.day >= tk).slice(0, 4);
-    const side = (weekOffset === 0 ? nowCard() : '') + (up.length ? `<div class="section-title">${tr('Nächste Prüfungen')}</div>${up.map(examRow).join('')}` : '');
+    const side = (weekOffset === 0 ? nowCard() : '') + renderHomework() + (up.length ? `<div class="section-title">${tr('Nächste Prüfungen')}</div>${up.map(examRow).join('')}` : '');
     return `<div class="fwrap"><aside class="fside">${side || `<div class="free">${tr('Keine Prüfungen in Sicht.')}</div>`}</aside><div class="fmain">${weekNav(mon)}${vacCard(mon)}${f.bar}${body}</div></div>`;
   }
-  return (weekOffset === 0 && !grid ? nowCard() : '') + weekNav(mon) + (grid ? '' : weekStrip(days)) + vacCard(mon) + f.bar + body;
+  return (weekOffset === 0 && !grid ? nowCard() : '') + renderHomework() + weekNav(mon) + (grid ? '' : weekStrip(days)) + vacCard(mon) + f.bar + body;
 }
 
 // =====================================================================
@@ -688,6 +688,7 @@ function renderGrades() {
   let h = `<div class="card ghero hero"><div class="gh-main"><div class="k">${tr('Schnitt')}</div><div class="v gval ${gradeCls(avg)}">${fmtG(avg && Math.round(avg * 100) / 100)}</div>
       <div class="gscale"><i style="left:${avg == null ? 0 : ((avg - 1) / 5) * 100}%"></i></div></div>
     <div class="gstats">${stat(tr('Bestnote'), fmtG(best), 'gval ' + gradeCls(best))}${stat(tr('Abgeschlossen'), finished.length)}${prog ? stat(tr('Schulmodule'), `${prog.done}<small>/${prog.total}</small>`) : ''}${stat(tr('Ungenügend'), insuff, insuff ? 'gval bad' : '')}</div></div>`;
+  h += renderForecast();
   h += gradeTrend();
 
   const card = (g) => {
@@ -835,11 +836,12 @@ function absenceOf(lessonId) {
 }
 function absTag(a) {
   if (!a) return '';
+  if (isRequested(a) && needsAction(a)) return `<span class="atag req">${tr('beantragt')}</span>`;
   const i = absInfo(a.status);
   return `<span class="atag ${i.cls}">${esc(i.short)}</span>`;
 }
 const lessonsOf = (minutes) => Math.floor(minutes / 45);   // 45-min Lektionen
-function openActionCount() { return (S.absences || []).filter((a) => needsAction(a) && deadline(a).open).length; }
+function openActionCount() { return (S.absences || []).filter(absToDo).length; }
 
 // ---- attendance per lesson / day (shared by the heat map and the lesson sheet) ----
 const AST = { ok: 'anwesend', exc: 'entschuldigt', part: 'teilweise abwesend', bad: 'unentschuldigt', disp: 'dispensiert', fut: 'geplant' };
@@ -981,7 +983,8 @@ function renderAbsences() {
   const cur = sems[0];
   const sum = (list) => list.reduce((x, a) => x + (+a.missed || 0), 0);
   const rateCls = (r, min) => r == null ? '' : r < min ? 'bad' : r < min + 3 ? 'warn' : 'good';
-  const openAct = A.filter((a) => needsAction(a) && deadline(a).open).sort((a, b) => deadline(a).end - deadline(b).end);
+  const openAct = A.filter(absToDo).sort((a, b) => deadline(a).end - deadline(b).end);
+  const requested = A.filter((a) => needsAction(a) && deadline(a).open && isRequested(a)).sort((a, b) => deadline(a).end - deadline(b).end);
 
   // only what still needs doing goes on top, then the numbers
   let h = '';
@@ -989,6 +992,7 @@ function renderAbsences() {
     h += `<div class="section-title todo">Jetzt entschuldigen</div>`;
     for (const a of openAct) h += absRow(a, true);
   }
+  if (requested.length) h += `<div class="section-title">${tr('Beantragt')} <small>${tr('noch nicht bestätigt')}</small></div>` + requested.map((a) => absRow(a, true)).join('');
   h += `<div class="avg">
     <div class="card"><div class="k">Zu entschuldigen</div><div class="v ${openAct.length ? 'gval warn' : 'gval good'}">${openAct.length || '✓'}</div></div>
     <div class="card"><div class="k">Abwesend</div><div class="v">${A.length}</div></div>
@@ -1056,7 +1060,7 @@ function absRow(a, withDeadline) {
   let dl = '';
   if (withDeadline) {
     const x = deadline(a);
-    dl = x.open ? `<b class="${x.left <= 2 ? 'gval bad' : 'gval warn'}">noch ${x.left} Tag${x.left === 1 ? '' : 'e'}</b>zum Entschuldigen` : `<b class="gval bad">Frist abgelaufen</b>seit ${fmtShort(dayKey(new Date(x.end)))}`;
+    dl = x.open ? `<b class="${x.left <= 2 ? 'gval bad' : 'gval warn'}">noch ${x.left} Tag${x.left === 1 ? '' : 'e'}</b>${isRequested(a) ? tr('bis zur Frist') : 'zum Entschuldigen'}` : `<b class="gval bad">Frist abgelaufen</b>seit ${fmtShort(dayKey(new Date(x.end)))}`;
   } else if (needsAction(a) && !deadline(a).open) {
     dl = `<span class="muted">Frist abgelaufen</span>`;
   }
@@ -1066,7 +1070,7 @@ function absRow(a, withDeadline) {
     <div class="xdate"><small>${WDS[dow(k)]}</small><b>${d.getUTCDate()}</b><small>${MON[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}</small></div>
     <div class="xmain"><div class="t">${esc(name)}</div>
       <div class="m">${absTag(a)}${num ? `<span class="badge">${esc(num)}</span>` : ''}<span>${hm(new Date(a.start))}–${hm(new Date(a.end))}</span>${a.missed ? `<span>${fmtG(a.missed)} Lekt.</span>` : ''}${a.comment ? `<span data-raw>· ${esc(a.comment)}</span>` : ''}</div></div>
-    <div class="xright">${dl}</div></div>`;
+    <div class="xright">${dl}${withDeadline ? requestChip(a) : ''}</div></div>`;
 }
 
 // =====================================================================
@@ -1330,7 +1334,7 @@ function openSheet(lid) {
       ${finalG ? `<div class="fact"><span>Note</span><b class="gval ${gradeCls(+finalG.grade)}">${fmtG(+finalG.grade)}</b></div>` : ''}
     </div>
     ${l.comment ? `<div class="snote" data-raw>${esc(l.comment)}</div>` : ''}
-    ${a ? (() => { const x = deadline(a); return `<div class="sabs ${absSt(a)}">${absTag(a)}<span>${a.missed ? fmtG(a.missed) + ' Lektionen verpasst' : 'Abwesend'}${a.comment ? ` · <span data-raw>${esc(a.comment)}</span>` : ''}</span>${needsAction(a) ? (x.open ? `<b class="gval warn">noch ${x.left} Tage</b>` : '<small class="muted">Frist vorbei</small>') : ''}</div>`; })() : ''}
+    ${a ? (() => { const x = deadline(a); return `<div class="sabs ${absSt(a)}">${absTag(a)}<span>${a.missed ? fmtG(a.missed) + ' Lektionen verpasst' : 'Abwesend'}${a.comment ? ` · <span data-raw>${esc(a.comment)}</span>` : ''}</span>${needsAction(a) ? (x.open ? `<b class="gval warn">noch ${x.left} Tage</b>${requestChip(a)}` : '<small class="muted">Frist vorbei</small>') : ''}</div>`; })() : ''}
     ${infos.length ? `<div class="seg" role="tablist"><button data-act="stab" data-tab="lesson" class="${sheetTab !== 'info' ? 'on' : ''}">Lektion</button><button data-act="stab" data-tab="info" class="${sheetTab === 'info' ? 'on' : ''}">Modulinfo</button></div>` : ''}
     <div class="spane" data-pane="lesson" ${sheetTab === 'info' && infos.length ? 'hidden' : ''}>
       ${m ? `<h4>Modulverlauf ${att && att.rate != null ? `<small>Anwesenheit <b class="gval ${rateCls(att.rate, att.min || 90)}">${att.rate} %</b> · min. ${att.min || 90} %</small>` : `<small>${fmtShort(m.days[0])}–${fmtShort(m.days[m.days.length - 1])}</small>`}</h4>${tl}
@@ -1338,6 +1342,7 @@ function openSheet(lid) {
       <h4>Meine Notizen</h4>
       <textarea id="noteBox" placeholder="z.B. Laptop mitnehmen, Kapitel 3 lernen…">${esc(S.notes[l.id] || '')}</textarea>
       <div class="saved" id="savedMsg"></div>
+      ${sheetHomework(l)}
       ${gr.some((g) => (g.exams || []).length) ? `<h4>Noten</h4><div class="chips">${gr.map((g) => (g.exams || []).map((x) => `<span class="xtag ${examKind(x.label)}">${esc(x.label)} ${x.weight ?? ''}%: ${fmtG(x.grade)}</span>`).join(' ')).join(' ')}</div>` : ''}
       <h4>Prüfung in dieser Lektion ${xs.some((x) => x.est) ? '<small>geschätzt</small>' : ''}</h4>
       <div class="chips">
@@ -1529,7 +1534,7 @@ function renderPrivacy() {
     <div class="card pcard"><ul class="sync-facts">
       ${item('<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></i>', 'Bleibt auf deinem Gerät', 'Stundenplan, Noten, Absenzen, Räume und Notizen aus deinem Schul-Login werden nur hier gespeichert.')}
       ${item('<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></i>', 'Nur diese Seiten', 'Die App holt Daten aus dem Extranet deiner Schule und von modulbaukasten.ch und fragt GitHub nach Updates. Keine Werbung, kein Tracking.')}
-      ${item('<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i>', 'Sync nur, wenn du willst', 'Die Geräte-Synchronisation ist aus. Schaltest du sie ein, gehen nur Notizen, Prüfungskorrekturen und ein paar Einstellungen verschlüsselt an den Sync-Server. Noten, Absenzen und dein Stundenplan nie.')}
+      ${item('<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i>', 'Sync nur, wenn du willst', 'Die Geräte-Synchronisation ist aus. Schaltest du sie ein, gehen nur Notizen, Aufgaben, deine «Beantragt»-Markierungen, Prüfungskorrekturen und ein paar Einstellungen verschlüsselt an den Sync-Server. Noten, Absenzen und dein Stundenplan nie.')}
       ${item('<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg></i>', 'Dein Passwort bleibt bei dir', 'Du meldest dich selbst bei Microsoft an. Die App tippt nie ein Passwort ein und speichert keins.')}
       ${item('<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></i>', 'Jederzeit löschen', 'In den Einstellungen unter Daten löschst du alles auf diesem Gerät, unter Sync auch die Daten auf dem Server.')}
     </ul></div>
@@ -1796,10 +1801,10 @@ function initWeekOffset() {
 let loadedOnce = false;
 async function load() {
   const s = await chrome.storage.local.get(['lessons', 'teachers', 'grades', 'rooms', 'notes', 'examOverrides', 'status', 'lastSync', 'error', 'uiTab', 'roomCache',
-    'demoMode', 'user', 'setupDone', 'privacyOk', 'zpRule', 'modules', 'abschluss', 'absences', 'attendance', 'lastAttempt', 'syncLog', 'prefs', 'updateInfo', 'deviceSync', 'syncConflicts', 'themeLibrary']);
+    'demoMode', 'user', 'setupDone', 'privacyOk', 'zpRule', 'modules', 'abschluss', 'absences', 'attendance', 'lastAttempt', 'syncLog', 'prefs', 'updateInfo', 'deviceSync', 'syncConflicts', 'themeLibrary', 'absRequested', 'homework', 'qvInput', 'examPlan']);
   const keep = { tab: S.tab, showSetup: S.showSetup, showPrivacy: S.showPrivacy };
   S = { ...S, ...s, lessons: s.lessons || [], teachers: s.teachers || {}, grades: s.grades || [], rooms: s.rooms || [], notes: s.notes || {}, examOverrides: s.examOverrides || {}, absences: s.absences || [], attendance: s.attendance || null,
-    user: s.user || null, setupDone: !!s.setupDone, abschluss: s.abschluss || null, prefs: s.prefs || {} };
+    absRequested: s.absRequested || {}, homework: s.homework || {}, qvInput: s.qvInput || {}, examPlan: s.examPlan || [], user: s.user || null, setupDone: !!s.setupDone, abschluss: s.abschluss || null, prefs: s.prefs || {} };
   S.tab = keep.tab; S.showSetup = keep.showSetup; S.showPrivacy = keep.showPrivacy;
   if (typeof applyLook === 'function') applyLook();
   if (!loadedOnce) {
@@ -1813,7 +1818,7 @@ async function load() {
   MODS = s.modules && Object.keys(s.modules).length ? s.modules
     : (!s.abschluss || s.abschluss.id === BUNDLED_ABSCHLUSS) ? (window.MODULES || {}) : {};
   if (s.roomCache && !Object.keys(roomState.cache).length) roomState.cache = s.roomCache;
-  derive(); initWeekOffset();
+  derive(); initWeekOffset(); saveExamPlan();
   if ($('sheetWrap').hidden) render(); else renderStatus();
 }
 

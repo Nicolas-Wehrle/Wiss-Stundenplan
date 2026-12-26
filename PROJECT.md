@@ -51,7 +51,7 @@ All five run **the same web code** (`chrome addon/`). The others are built from 
 - **Auto-update** on every platform (see table above).
 - **Automatic sign-in** in the background, including pressing the extranet's Office 365 sign-in button (details in section 6).
 - **Demo account** with invented data ("Demokonto testen"), no school login needed. Used for store reviews and the pictures.
-- **Optional device sync:** notes, exam corrections and some settings, end-to-end encrypted, paired with a short code or QR (section 13).
+- **Optional device sync:** notes, homework, "requested" marks, exam corrections and some settings, end-to-end encrypted, paired with a short code or QR (section 13).
 - **Desktop app:** own window in the full-page layout, tray with the next lesson, system notifications, mini window (always on top), start with the computer, hidden sign-in windows.
 
 ---
@@ -65,6 +65,7 @@ Wiss-Stundenplan/
     background.js      data fetching, sign-in, notifications, update check (~800 lines)
     popup.js           the whole UI: week, exams, grades, absences, rooms (~1570 lines)
     settings.js        settings page, styles list (STYLES), applyLook()
+    extras.js          homework, "requested" absences, exam plan for reminders, final grade forecast, .ics export (loaded before popup.js)
     themes.js          custom themes: parse/clean CSS, library, editor, guard, sync pref
     i18n.js            German → English dictionary + translateDom()
     controls.js        custom dropdown/date controls + mouse drag-to-scroll
@@ -181,6 +182,7 @@ Key constants: `LOGIN_TIMEOUT_MS = 30 s`, `NEEDS_USER_MS = 12 s`, `MIN_GAP_MS = 
 - Styles are CSS on `<html data-style=… data-mode=…>`. Colours are CSS variables per style; the "signature" layout rules are at the end of `popup.css` ("STYLE SIGNATURES").
 - Adding a style: add to `STYLES` in `settings.js`, CSS variables + signature block in `popup.css`, a preview card `.sp-<id>`, translations in `i18n.js`, and for the widget: `STYLES` + `palette()` in `NextLessonWidget.java`, a layout in `res/layout`, and the list in `WidgetConfigActivity.java`.
 - **Custom themes** (`themes.js`): one CSS file per theme, one active. `sanitizeThemeCss()` removes `@import` and every `url()` that is not a `data:` image/font, refuses CSS escapes that hide such a link, and `boostThemeCss()` puts every theme selector under `:root` ×6 (or adds it to the selector itself when it starts on `<html>`: `:root`, `html`, `[data-mode]`, `[data-style]`), so plain theme rules beat every built-in style rule without `!important`. The library (`themeLibrary`) stays on the device; the active theme is the pref `customTheme` (`{id,name,…,source}` up to 60 KB, else only `{id,name}`) and syncs. The cleaned CSS is cached in localStorage `wissTheme` and injected by `i18n.js` before the first paint. `guardTheme()` pauses a theme that hides `#btnSettings`; `?safe` skips it. Documented hooks (keep them stable): the CSS variables, `[data-style]`, `[data-mode]`, `body.full`, `body[data-tab]`, `.top`, `.tabs button`, `#view`, `.card`, `.lesson`, `.btn`, `#btnSettings`, `[data-custom-theme]`. Examples in `themes/`, guide in `docs/index.html#docs/themes`. The native Android widget can't use CSS: `widgetTheme()` in `background.js` passes it the theme's base style, first `:root` `--accent` hex and `@mode` (used when the widget is on "App" + "System").
+- **Extras** (`extras.js`): `homework` and `absRequested` are maps with one entry per item, so they merge like notes. In the sync format they are `LATER` groups: left out of the package until used, because 1.14.0 and older refuse unknown groups. `clearRequested()` (background.js) removes a mark once the absence is excused, through `WissDeviceWrite` so the deletion syncs. Exam dates are worked out in the popup; `saveExamPlan()` stores them for `reminderPlan()`, which skips lessons that moved since. `qvForecast()` follows the official rules for Informatiker/in EFZ (2021): IPA 40, computing skills 30 (school 80, üK 20, half grades), general education 20, extended basic skills 10. Other apprenticeships have other rules and get no forecast. `.ics`: browsers and iPhone download it, Android asks where to save it (`saveFile`), the desktop app saves it to the downloads folder and opens it (`save_calendar`).
 - **Desktop autostart:** tray menu "Mit dem Computer starten" (`set_autostart` in main.rs). Windows/macOS/Linux packages: tauri-plugin-autostart. Flatpak: the Background portal via `gdbus`, state kept in `autostart-on` in the data folder. Autostart always passes `--hidden` (tray only, `start_hidden`).
 - **Linux app menu name:** `src-tauri/linux.desktop` (template for .deb/.rpm) sets "Erix Stundenplan" while `productName` stays "WISS Stundenplan".
 - **Widget sizes:** under 110 dp height = compact (status, one-line title, room/teacher; no "Danach" line), 135+ shows "Danach", 165+ shows two-line titles. Uses `OPTION_APPWIDGET_MAX_HEIGHT`.
@@ -247,7 +249,7 @@ Public tests under `tests/` use invented data only (see `DEVELOPMENT.md`). Older
 
 Implementation is in `chrome addon/sync-core.js`, `sync-engine.js`, `sync-background.js` and `sync-ui.js`, shared by all platforms. `sync-server/README.md` has the exact Render setup, protocol and pilot checklist. Service name: `wiss-stundenplan-sync`; source repo: `Nicolas-Wehrle/Wiss-Stundenplan`; private data repo: `Nicolas-Wehrle/Wiss-Stundenplan-Data`, branch `main`.
 
-Implemented scope: notes, existing per-lesson exam corrections, ZP rule, target grade, rounding and selected apprenticeship. Appearance, language, notifications, widgets, school data and refresh intervals stay local. There is no new manual grade-value editor. Keys use trusted extension storage, Android app-private storage (backup disabled), and Userscripts private GM storage on iPhone. QR codes are generated locally with vendored MIT-licensed qrcode-generator 2.0.4.
+Implemented scope: notes, homework, "requested" absence marks, existing per-lesson exam corrections, ZP rule, target grade, rounding and selected apprenticeship. Appearance, language, notifications, widgets, school data and refresh intervals stay local. There is no new manual grade-value editor. Keys use trusted extension storage, Android app-private storage (backup disabled), and Userscripts private GM storage on iPhone. QR codes are generated locally with vendored MIT-licensed qrcode-generator 2.0.4.
 
 Design details:
 
@@ -272,8 +274,8 @@ The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys fr
 2. **Timetable change notifications:** compare each sync with the last ("Tomorrow 4.11 instead of 2.03", "Thursday Mathematik cancelled").
 
 ### Smaller ideas
-- **Calendar export (.ics)** of lessons and exams, especially for iPhone users (gives them reminders and Apple's calendar widgets). Later: a subscription via the sync server.
-- **Exam reminders** a few days before ZP/LB, moving with manual corrections; countdown in the exams tab.
+- **Calendar subscription** via the sync server (the .ics export exists).
+- **Countdown** to the next exam in the exams tab.
 - **Homework list:** notes with "due next lesson" and checkboxes, plus a list of open items.
 - **"Today" widget** (Android) with the whole day.
 - **Documents:** only a clean list (name, date, personal/general) that opens files in the extranet, plus a notification for new personal documents. Never store PDFs in the app. Low priority; needs a screenshot of the documents tab first.

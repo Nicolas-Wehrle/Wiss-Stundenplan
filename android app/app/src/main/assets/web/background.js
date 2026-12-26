@@ -538,15 +538,29 @@ function netProblem(e) {
   return null;
 }
 
+// Excused, or two weeks old (the deadline is over): the "requested" mark has done its job.
+// Through the sync, or another device would bring the mark back.
+async function clearRequested(absences) {
+  const { absRequested = {} } = await chrome.storage.local.get('absRequested'), byId = new Map(absences.map((a) => [String(a.lesson), a])), gone = {};
+  for (const [id, at] of Object.entries(absRequested)) {
+    const a = byId.get(id);
+    if (a ? !unexcused(a) : Date.now() - at > 14 * 86400000) gone[id] = null;
+  }
+  if (Object.keys(gone).length) await WissDeviceWrite({ absRequested: gone });
+}
+
 async function save(data, me) {
   if (data.grades) { try { await notifyNewGrades(data.grades); } catch (e) {} }
   try { await notifyLessonChanges(data.lessons, me); } catch (e) {}
   const patch = { lessons: data.lessons, lastSync: Date.now(), status: 'ok', error: null, user: { username: me.username } };
   if (data.grades) patch.grades = data.grades;
   if (data.rooms) patch.rooms = data.rooms;
-  if (data.absences) patch.absences = data.absences;
+  if (data.absences) {
+    patch.absences = data.absences;
+  }
   if (data.attendance) patch.attendance = data.attendance;
   await chrome.storage.local.set(patch);
+  if (data.absences) await clearRequested(data.absences).catch(() => {});
   scheduleNotifications().catch(() => {});
   checkUpdate(false).catch(() => {});
 }
@@ -686,12 +700,14 @@ async function checkUpdate(force) {
 const NTXT = {
   de: { in: '{L} in {R}, {T}', inNoRoom: '{L} um {T}', abs: 'Absenz vom {D} noch nicht entschuldigt', absBody: '{L} · noch {N} Tage zum Entschuldigen',
         absBody1: '{L} · noch 1 Tag zum Entschuldigen', grade: 'Neue Note: {G}', gradeBody: '{L} · {X}', test: 'Benachrichtigungen funktionieren', testBody: 'So sehen Erinnerungen aus.',
-        chg: 'Geändert: {L}', gone: 'Gestrichen: {L}', added: 'Neue Lektion: {L}', goneBody: 'steht nicht mehr im Stundenplan', was: '{A} statt {B}', room: 'Raum {R}', noRoom: 'kein Raum mehr (bisher {R})', chgN: '{N} Änderungen im Stundenplan' },
+        chg: 'Geändert: {L}', gone: 'Gestrichen: {L}', added: 'Neue Lektion: {L}', goneBody: 'steht nicht mehr im Stundenplan', was: '{A} statt {B}', room: 'Raum {R}', noRoom: 'kein Raum mehr (bisher {R})', chgN: '{N} Änderungen im Stundenplan',
+        exam: '{X} in {N} Tagen: {L}', exam1: '{X} morgen: {L}', est: 'Termin geschätzt', task: 'Morgen fällig: {X}', req: 'Absenz vom {D} noch nicht bestätigt', reqBody: '{L} · morgen läuft die Frist ab' },
   en: { in: '{L} in {R}, {T}', inNoRoom: '{L} at {T}', abs: 'Absence on {D} not excused yet', absBody: '{L} · {N} days left to excuse it',
         absBody1: '{L} · 1 day left to excuse it', grade: 'New grade: {G}', gradeBody: '{L} · {X}', test: 'Notifications work', testBody: 'This is what reminders look like.',
-        chg: 'Changed: {L}', gone: 'Removed: {L}', added: 'New lesson: {L}', goneBody: 'no longer in the timetable', was: '{A} instead of {B}', room: 'Room {R}', noRoom: 'no room anymore (was {R})', chgN: '{N} timetable changes' }
+        chg: 'Changed: {L}', gone: 'Removed: {L}', added: 'New lesson: {L}', goneBody: 'no longer in the timetable', was: '{A} instead of {B}', room: 'Room {R}', noRoom: 'no room anymore (was {R})', chgN: '{N} timetable changes',
+        exam: '{X} in {N} days: {L}', exam1: '{X} tomorrow: {L}', est: 'date estimated', task: 'Due tomorrow: {X}', req: 'Absence on {D} not confirmed yet', reqBody: '{L} · the deadline is tomorrow' }
 };
-const NDEF = { notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true, notifyChanges: true, lang: 'de', syncMinutes: 20 };
+const NDEF = { notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true, notifyChanges: true, notifyExams: true, notifyExamDays: 3, notifyTasks: true, lang: 'de', syncMinutes: 20 };
 async function prefs() { const { prefs: p = {} } = await chrome.storage.local.get('prefs'); return { ...NDEF, ...p }; }
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m));
 const zh = (iso, o) => new Intl.DateTimeFormat('de-CH', { timeZone: 'Europe/Zurich', ...o }).format(new Date(iso));
@@ -788,11 +804,17 @@ async function notifyLessonChanges(fresh, me) {
   notify('change-all-' + stamp, fill(T.chgN, { N: list.length }), list.slice(0, 4).map((c) => c.title + ', ' + c.body).join('\n') + (list.length > 4 ? '\n…' : ''));
 }
 
+const unexcused = (a) => a.status === 'absent_unexcused' || /^abwesend/.test(a.status);
+// `hour` o'clock in Zurich, `days` days after the day of `iso`
+function zhTime(iso, days, hour) {
+  const d = new Date(zhDay(iso) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); d.setUTCHours(hour);
+  return d.getTime() - (+zh(d, { hour: '2-digit', hourCycle: 'h23' }).replace(/\D/g, '') - hour) * 3600000;
+}
 // builds the list of upcoming reminders (next 7 days) from the stored data
 async function reminderPlan() {
   const pr = await prefs();
   const T = NTXT[pr.lang] || NTXT.de;
-  const { lessons = [], teachers = {}, absences = [], notifiedAbs = {} } = await chrome.storage.local.get(['lessons', 'teachers', 'absences', 'notifiedAbs']);
+  const { lessons = [], teachers = {}, absences = [], notifiedAbs = {}, absRequested = {}, examPlan = [], homework = {} } = await chrome.storage.local.get(['lessons', 'teachers', 'absences', 'notifiedAbs', 'absRequested', 'examPlan', 'homework']);
   const now = Date.now(), until = now + 7 * 86400000, out = [];
   if (pr.notifyLessons) {
     for (const l of lessons) {
@@ -804,14 +826,39 @@ async function reminderPlan() {
   }
   if (pr.notifyAbsences) {
     for (const a of absences) {
-      if (!(a.status === 'absent_unexcused' || /^abwesend/.test(a.status)) || notifiedAbs[a.lesson]) continue;
+      if (!unexcused(a)) continue;
       const start = new Date(a.start).getTime();
+      if (absRequested[a.lesson]) {
+        // you sent the excuse: no reminder, only one last check a day before the deadline
+        const key = a.lesson + ':req', end = start + 7 * 86400000, at = Math.max(end - 86400000, now + 60000);
+        if (!notifiedAbs[key] && end > now && at <= until) out.push({ id: 'abs-req-' + a.lesson, at, kind: 'absence', title: fill(T.req, { D: ddmm(a.start) }), body: fill(T.reqBody, { L: cleanLabel(a.label) }), abs: key });
+        continue;
+      }
+      if (notifiedAbs[a.lesson]) continue;
       let at = start + 5 * 86400000;                                 // day 5 of the 7-day window
       if (start + 7 * 86400000 <= now) continue;                     // deadline already over
       if (at <= now) at = now + 60000;                               // missed the moment → soon
       if (at > until) continue;
       const left = Math.max(1, Math.ceil((start + 7 * 86400000 - at) / 86400000));
       out.push({ id: 'abs-' + a.lesson, at, kind: 'absence', title: fill(T.abs, { D: ddmm(a.start) }), body: fill(left === 1 ? T.absBody1 : T.absBody, { L: cleanLabel(a.label), N: left }), abs: a.lesson });
+    }
+  }
+  if (pr.notifyExams) {
+    const days = +pr.notifyExamDays || 3, byId = new Map(lessons.map((l) => [String(l.id), l]));
+    for (const x of examPlan) {
+      const l = byId.get(x.id);
+      if (!l || l.start !== x.s) continue;                           // moved since the popup worked it out
+      const at = zhTime(l.start, -days, 17);
+      if (at <= now || at > until) continue;
+      const when = new Intl.DateTimeFormat(pr.lang === 'en' ? 'en-GB' : 'de-CH', { timeZone: 'Europe/Zurich', weekday: 'short' }).format(new Date(l.start)).replace(/\.$/, '');
+      out.push({ id: 'exam-' + x.id + '-' + x.x.replace(/\W/g, ''), at, kind: 'exam', title: fill(days === 1 ? T.exam1 : T.exam, { X: x.x, N: days, L: cleanLabel(x.l) }), body: [`${when} ${ddmm(l.start)}, ${hhmm(l.start)}`, x.r, x.e ? T.est : ''].filter(Boolean).join(' · ') });
+    }
+  }
+  if (pr.notifyTasks) {
+    for (const [id, t] of Object.entries(homework)) {
+      if (t.done) continue;
+      const at = zhTime(t.due + 'T12:00:00Z', -1, 18);
+      if (at > now && at <= until) out.push({ id: 'task-' + id, at, kind: 'task', title: fill(T.task, { X: t.text.slice(0, 120) }), body: cleanLabel(t.label) });
     }
   }
   return out.sort((a, b) => a.at - b.at).slice(0, 60);
@@ -941,7 +988,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
 });
 // settings changed in the popup → re-plan reminders / sync interval
 chrome.storage.onChanged.addListener((ch, area) => {
-  if (area !== 'local' || !(ch.prefs || ch.teachers)) return;
+  if (area !== 'local' || !(ch.prefs || ch.teachers || ch.absRequested || ch.examPlan || ch.homework)) return;
   if (ch.prefs) { const o = ch.prefs.oldValue || {}, n = ch.prefs.newValue || {}; if (o.syncMinutes !== n.syncMinutes) resetKeepalive(); }
   scheduleNotifications().catch(() => {});
 });

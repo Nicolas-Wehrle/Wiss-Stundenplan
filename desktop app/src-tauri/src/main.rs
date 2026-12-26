@@ -431,6 +431,19 @@ fn mini_close(app: AppHandle) {
     set_mini(&app, false);
 }
 
+/// Calendar export: saves the .ics file in the downloads folder and opens it with the calendar.
+#[tauri::command]
+fn save_calendar(app: AppHandle, name: String, text: String) -> Result<(), String> {
+    let plain = name.strip_suffix(".ics").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    if !plain || !text.starts_with("BEGIN:VCALENDAR") {
+        return Err("not a calendar".into());
+    }
+    let file = app.path().download_dir().map_err(|e| e.to_string())?.join(name);
+    std::fs::write(&file, text).map_err(|e| e.to_string())?;
+    let _ = app.opener().open_path(file.to_string_lossy(), None::<&str>); // no calendar app: the file is still there
+    Ok(())
+}
+
 #[tauri::command]
 fn open_external(app: AppHandle, url: String) {
     if let Ok(u) = url.parse::<Url>() {
@@ -883,7 +896,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             store_load, store_set, store_replace,
             tab_create, tab_info, tab_update, tab_show, tab_remove, tab_exec, tab_result, tab_message,
-            http, notify, schedule, set_lang, widget, open_external, install_update, app_ready, mini_data, mini_close, sign_out
+            http, notify, schedule, set_lang, widget, open_external, install_update, app_ready, mini_data, mini_close, sign_out, save_calendar
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Erix Stundenplan")

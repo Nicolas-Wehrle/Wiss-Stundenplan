@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
     final AtomicInteger nextId = new AtomicInteger(1);
 
     static final int PICK_FILE = 41;
+    private static final int SAVE_FILE = 42;
+    private String saveText, saveMime;
     ValueCallback<Uri[]> fileCallback;
     FrameLayout root;
     WebView main;
@@ -218,6 +220,17 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == SAVE_FILE) {
+            Uri to = result == RESULT_OK && data != null ? data.getData() : null;
+            String text = saveText, mime = saveMime;
+            saveText = null;
+            if (to == null || text == null) return;
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(to)) { out.write(text.getBytes(StandardCharsets.UTF_8)); }
+            catch (Exception e) { return; }
+            // open it right away, for example with the calendar
+            try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(to, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) { }
+            return;
+        }
         if (request != PICK_FILE) { super.onActivityResult(request, result, data); return; }
         if (fileCallback == null) return;
         Uri u = result == RESULT_OK && data != null ? data.getData() : null;
@@ -513,6 +526,16 @@ public class MainActivity extends Activity {
                 } else {
                     t.view.evaluateJavascript(code, null);
                 }
+            });
+        }
+
+        /** Asks where to save a text file (calendar export), then opens it. */
+        @JavascriptInterface
+        public void saveFile(String name, String mime, String text) {
+            ui.post(() -> {
+                saveText = text; saveMime = mime;
+                try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name), SAVE_FILE); }
+                catch (Exception e) { saveText = null; }
             });
         }
 

@@ -1,6 +1,6 @@
 # Privacy policy: Erix Stundenplan
 
-Last updated: 20 November 2026. Deutsche Fassung: [PRIVACY-de.md](PRIVACY-de.md).
+Last updated: 26 December 2026. Deutsche Fassung: [PRIVACY-de.md](PRIVACY-de.md).
 
 Applies to every version of Erix Stundenplan: Chrome, Firefox, Android, Windows, macOS, Linux, iPhone, sync and the website.
 
@@ -19,7 +19,7 @@ Contact: stundenplan@severinwehrle.dev
 
 ## What is stored
 
-From the extranet the app loads the same data you see in the extranet: timetable, exams, grades, absences, rooms and your username. Plus your notes and settings.
+From the extranet the app loads the same data you see in the extranet: timetable, exams, grades, absences, rooms and your username. Plus your notes, homework and settings.
 
 All of it stays on your device and is only used to show it to you. We get none of it, and nothing is analysed or sold.
 
@@ -46,7 +46,7 @@ Reminders and new-grade alerts are worked out on your device. No server gets you
 ## Sync (optional)
 
 - Off until you turn it on.
-- Only notes, exam corrections and some settings are transferred. Never grades, absences, timetable or login.
+- Only notes, homework, which absences you marked as "requested", exam corrections and some settings are transferred. Never grades, the absences themselves, timetable or login.
 - Everything is encrypted on your device. The server and the backup on GitHub only see encrypted data.
 - After 365 days without syncing, your account is deleted automatically. You can delete it yourself any time under "Sync".
 

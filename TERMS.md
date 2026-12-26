@@ -1,6 +1,6 @@
 # Terms of use: Erix Stundenplan
 
-Last updated: 20 November 2026. Deutsche Fassung: [TERMS-de.md](TERMS-de.md).
+Last updated: 26 December 2026. Deutsche Fassung: [TERMS-de.md](TERMS-de.md).
 
 The rules for Erix Stundenplan, in every version.
 

@@ -36,7 +36,7 @@ function renderDeviceSync() {
   const conflicts = (S.syncConflicts || []).length ? `<details class="sync-more"><summary>${tr('Wiederherstellbare Notizen')} (${S.syncConflicts.length})</summary>${S.syncConflicts.map((c, i) => `<div class="sync-conflict"><small data-raw>${esc(c.key)}</small><pre data-raw>${esc(c.value)}</pre><button class="btn ghost" data-act="device-note-restore" data-index="${i}">${tr('Übernehmen')}</button></div>`).join('')}</details>` : '';
   const err = error ? `<p class="sync-error" role="alert">${tr(SYNC_ERRORS[error] || SYNC_ERRORS['server-unavailable'])}</p>` : '';
   if (!connected) {
-    return `<div class="sync-hero"><span class="sh-ico">${devices}</span><div><b>${tr('Auf all deinen Geräten')}</b><small>${tr('Notizen und Prüfungskorrekturen, verschlüsselt.')}</small></div></div>
+    return `<div class="sync-hero"><span class="sh-ico">${devices}</span><div><b>${tr('Auf all deinen Geräten')}</b><small>${tr('Notizen, Aufgaben und mehr, verschlüsselt.')}</small></div></div>
       ${btn('device-enable', 'Einschalten', 'btn wide')}
       <div class="sync-or"><span>${tr('oder')}</span></div>
       <div class="sync-join"><label for="syncJoin">${tr('Code vom anderen Gerät')}</label>

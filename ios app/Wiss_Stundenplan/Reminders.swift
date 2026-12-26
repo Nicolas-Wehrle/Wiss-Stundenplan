@@ -102,9 +102,10 @@ nonisolated enum Reminders {
         c.sound = .default
         // same grouping as the Android channels
         c.threadIdentifier = id.hasPrefix("abs") ? "absences" : (id.hasPrefix("grade") || id.hasPrefix("test")) ? "grades"
-            : id.hasPrefix("change") ? "changes" : "lessons"
+            : id.hasPrefix("change") ? "changes" : id.hasPrefix("exam") ? "exams" : id.hasPrefix("task") ? "tasks" : "lessons"
         if id.hasPrefix("grade") { c.userInfo = ["tab": "grades"] }
         else if id.hasPrefix("abs") { c.userInfo = ["tab": "absences"] }
+        else if id.hasPrefix("exam") { c.userInfo = ["tab": "exams"] }
         return c
     }
 }

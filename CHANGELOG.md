@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Absences: mark one as "Beantragt" once you have sent the excuse. It no longer counts as open and the deadline reminder stops. If it still isn't confirmed a day before the deadline, you get one message. The mark goes away by itself when the absence is excused.
+- Exam reminders: a notification 1, 3 or 7 days before a ZP or LB (Settings › Benachrichtigungen › Vor Prüfungen, on by default). It follows your corrected dates and says when a date is only estimated.
+- Homework: add tasks with a due date in a lesson, tick them off in the week view, and get a reminder the evening before.
+- Final grade forecast in the grades tab for Informatiker/in EFZ (2021): where you stand before the IPA and which IPA grade you need for your target grade. Grades that aren't in the extranet can be typed in (üK, IPA).
+- Calendar file (.ics) with all upcoming lessons or only the exams: Settings › Daten › Kalender-Datei.
+- Device sync: homework and "Beantragt" marks sync too, encrypted like your notes. As soon as you use one of them, devices on 1.14.0 or older stop syncing until they are updated. Nothing is lost.
 - Timetable changes: a notification when a lesson today or in the next 3 days changes (time, day, room, on site/online, note), disappears or is added. It comes when the app loads new data. Settings › Benachrichtigungen › Stundenplan-Änderungen, on by default.
 - Many small fixes by [Matteo Bosshard](https://m4tt3o.dev) ([pull request 1](https://github.com/Nicolas-Wehrle/Wiss-Stundenplan/pull/1)): menus stay inside narrow windows, the last tab is remembered reliably, switching days in the rooms tab no longer mixes up errors, arrow keys no longer change the week while you are in the settings, and the device sync and its server handle bad data, parallel requests and restarts better.
 - Desktop app: Flatpak test build for Linux (not on Flathub), recipe in `desktop app/flatpak/`.

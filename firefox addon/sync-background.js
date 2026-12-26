@@ -21,6 +21,8 @@
       timer = setTimeout(() => run(), delay);
     }
   });
+  // background.js changes synced data too (a "requested" mark that has done its job)
+  globalThis.WissDeviceWrite = (patch) => engine.write(patch);
   const run = async () => {
     try {
       if ((await browser.storage.local.get('demoMode')).demoMode) return;
@@ -44,7 +46,7 @@
         if (msg.type === 'deviceSyncWrite') {
           // same merge as engine.write: prefs and the note maps are patches, not replacements
           const writeDemo = demoWrites.then(async () => {
-            const patch = { ...(msg.patch || {}) }, maps = ['prefs', 'notes', 'examOverrides'].filter((k) => patch[k]);
+            const patch = { ...(msg.patch || {}) }, maps = ['prefs', ...WissSyncCore.MAPS].filter((k) => patch[k]);
             const cur = maps.length ? await browser.storage.local.get(maps) : {};
             for (const k of maps) {
               const m = { ...(cur[k] || {}), ...patch[k] };

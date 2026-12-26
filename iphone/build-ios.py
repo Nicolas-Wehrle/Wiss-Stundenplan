@@ -77,6 +77,7 @@ parts = [
     '// ---------- catalog.js ----------', read('catalog.js'),
     '// ---------- floorplans.js ----------', read('floorplans.js'),
     '// ---------- background.js ----------', '(() => {\n' + read('background.js') + '\n})();',
+    '// ---------- extras.js ----------', read('extras.js'),
     '// ---------- popup.js ----------', read('popup.js'),
     '// ---------- settings.js ----------', read('settings.js'),
     '// ---------- themes.js ----------', read('themes.js'),

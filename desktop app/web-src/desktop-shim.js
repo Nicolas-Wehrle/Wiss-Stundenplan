@@ -223,6 +223,7 @@
     requestPermission: () => {},
     installUpdate: () => invoke('install_update').catch(() => window.__appUpdateFailed && window.__appUpdateFailed()),
     openExternal: (url) => invoke('open_external', { url: String(url) }).catch(() => {}),
+    saveFile: (name, mime, text) => invoke('save_calendar', { name: String(name), text: String(text) }),
     signOut: async () => { clearTimeout(bridgeIdle); bridge = null; await invoke('sign_out').catch(() => {}); }
   };
 

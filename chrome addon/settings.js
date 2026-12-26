@@ -117,6 +117,9 @@ function renderSettings({ acc, ab, zp, user }) {
     row(tr('Vor jeder Lektion'), '', sw('notifyLessons')),
     P('notifyLessons') ? row(tr('Vorlauf'), '', seg('notifyLessonMin', [[5, '5'], [10, '10'], [15, '15'], [30, '30']]) + `<span class="unit">${tr('Min.')}</span>`, 'sub') : '',
     row(tr('Absenzen-Frist'), tr('2 Tage vorher'), sw('notifyAbsences')),
+    row(tr('Vor Prüfungen'), '', sw('notifyExams')),
+    P('notifyExams') ? row(tr('Vorlauf'), '', seg('notifyExamDays', [[1, '1'], [3, '3'], [7, '7']]) + `<span class="unit">${tr('Tage')}</span>`, 'sub') : '',
+    row(tr('Aufgaben'), tr('Am Abend vorher'), sw('notifyTasks')),
     row(tr('Neue Noten'), '', sw('notifyGrades')),
     row(tr('Stundenplan-Änderungen'), tr('Heute und die nächsten 3 Tage, sobald neu geladen wird'), sw('notifyChanges')),
     row(tr('Testen'), '', `<button class="btn ghost" data-act="notif-test">${tr('Test-Benachrichtigung')}</button>`)
@@ -139,6 +142,7 @@ function renderSettings({ acc, ab, zp, user }) {
 
   const data = [
     row(tr('Notizen'), tr('{N} gespeichert', { N: Object.keys(S.notes || {}).length }), `<button class="btn ghost" data-act="export-notes">${IS_APP_PAGE ? tr('Kopieren') : tr('Exportieren')}</button>`),
+    row(tr('Kalender-Datei'), tr('Zum Importieren in deinen Kalender'), `<button class="btn ghost" data-act="ics-all">${tr('Lektionen')}</button><button class="btn ghost" data-act="ics-exams">${tr('Prüfungen')}</button>`),
     row(tr('Lokale Daten'), tr('Nur auf diesem Gerät'),
       `<button class="btn ${setupState.resetArm ? '' : 'ghost'} danger" data-act="${setupState.resetArm ? 'reset-confirm' : 'reset'}">${setupState.resetArm ? tr('Wirklich löschen?') : tr('Alles löschen')}</button>`)
   ].join('');

@@ -30,12 +30,16 @@ final class Notifs {
         nm.createNotificationChannel(new NotificationChannel("absences", en ? "Absences" : "Absenzen", NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel("grades", en ? "New grades" : "Neue Noten", NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(new NotificationChannel("changes", en ? "Timetable changes" : "Stundenplan-Änderungen", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel("exams", en ? "Exams" : "Prüfungen", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("tasks", en ? "Homework" : "Aufgaben", NotificationManager.IMPORTANCE_DEFAULT));
     }
 
     static String channelFor(String id) {
         if (id.startsWith("abs")) return "absences";
         if (id.startsWith("grade") || id.startsWith("test")) return "grades";
         if (id.startsWith("change")) return "changes";
+        if (id.startsWith("exam")) return "exams";
+        if (id.startsWith("task")) return "tasks";
         return "lessons";
     }
 
@@ -44,6 +48,7 @@ final class Notifs {
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (id.startsWith("grade")) open.putExtra("tab", "grades");
         else if (id.startsWith("abs")) open.putExtra("tab", "absences");
+        else if (id.startsWith("exam")) open.putExtra("tab", "exams");
         PendingIntent pi = PendingIntent.getActivity(c, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = new Notification.Builder(c, channelFor(id))
                 .setSmallIcon(R.drawable.ic_stat)

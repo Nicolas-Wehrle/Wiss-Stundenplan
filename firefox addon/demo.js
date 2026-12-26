@@ -1,6 +1,6 @@
 // Synthetic review account. No credentials and no school API calls.
 globalThis.WissDemo = (() => {
-  const keys = ['demoMode', 'lessons', 'grades', 'rooms', 'absences', 'attendance', 'user', 'lastSync', 'status', 'error', 'teachers', 'teachersDone', 'teachersUpdated', 'roomCache', 'notes', 'examOverrides', 'setupDone', 'notifyPlan', 'notifiedGrades', 'notifiedAbs', 'syncLog', 'lastAttempt'];
+  const keys = ['demoMode', 'lessons', 'grades', 'rooms', 'absences', 'attendance', 'user', 'lastSync', 'status', 'error', 'teachers', 'teachersDone', 'teachersUpdated', 'roomCache', 'notes', 'examOverrides', 'absRequested', 'homework', 'qvInput', 'examPlan', 'setupDone', 'notifyPlan', 'notifiedGrades', 'notifiedAbs', 'syncLog', 'lastAttempt'];
   function data(now = new Date(), random = Math.random) {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
     const anchor = new Date(today + 'T12:00:00Z');

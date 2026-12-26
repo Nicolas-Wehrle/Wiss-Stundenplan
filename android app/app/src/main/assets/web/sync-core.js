@@ -4,7 +4,11 @@
   const FORMAT = 1, MAX_BYTES = 256 * 1024;
   const PREFS = ['targetGrade', 'gradeStep', 'customTheme'];
   const THEME_KEYS = ['id', 'name', 'author', 'version', 'base', 'mode', 'source'];
-  const GROUPS = ['notes', 'examOverrides', 'settings'];
+  // Groups added after format 1 was released are optional: a package only contains them once they are used.
+  // Versions up to 1.14.0 refuse packages with groups they don't know, so they keep syncing until then.
+  const LATER = ['homework', 'absRequested'], GROUPS = ['notes', 'examOverrides', 'settings', ...LATER];
+  const MAPS = GROUPS.filter((g) => g !== 'settings');        // stored under the same name, one entry per key
+  const HOMEWORK_KEYS = ['event', 'label', 'text', 'due', 'done'], KEEP_DELETED_MS = 180 * 86400000;
   const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -87,6 +91,10 @@
   function validValue(group, key, v) {
     if (group === 'notes') return typeof v === 'string';
     if (group === 'examOverrides') return Array.isArray(v) && v.length <= 30 && v.every((x) => typeof x === 'string' && x.length <= 150);
+    if (group === 'homework') return plain(v) && Object.keys(v).every((k) => HOMEWORK_KEYS.includes(k)) &&
+      ['event', 'label', 'text'].every((k) => typeof v[k] === 'string' && v[k].length <= 300) && v.text.length > 0 &&
+      typeof v.due === 'string' && /^\d{4}-\d\d-\d\d$/.test(v.due) && (v.done === null || (Number.isSafeInteger(v.done) && v.done > 0));
+    if (group === 'absRequested') return Number.isSafeInteger(v) && v > 0;
     if (key === 'targetGrade') return [4, 4.5, 5, 5.5, 6].includes(v);
     if (key === 'gradeStep') return [0, 0.1, 0.5].includes(v);
     if (key === 'zpRule') return ['every3', 'once3', 'none'].includes(v);
@@ -99,6 +107,7 @@
   function validate(doc, checkSize = true) {
     if (!plain(doc) || doc.format !== FORMAT || Object.keys(doc).some((k) => !['format', ...GROUPS].includes(k))) fail('invalid-package');
     for (const g of GROUPS) {
+      if (LATER.includes(g) && !own(doc, g)) continue;
       if (!plain(doc[g]) || Object.keys(doc[g]).length > 10000) fail('invalid-package');
       for (const [k, r] of Object.entries(doc[g])) {
         if (g === 'settings' && ![...PREFS, 'zpRule', 'abschluss'].includes(k)) fail('invalid-package');
@@ -118,10 +127,12 @@
   function merge(a, b) {
     validate(a, false); validate(b, false);
     const out = empty(), conflicts = [];
-    for (const g of GROUPS) for (const k of new Set([...Object.keys(a[g]), ...Object.keys(b[g])])) {
-      const x = a[g][k], y = b[g][k];
+    for (const g of GROUPS) for (const k of new Set([...Object.keys(a[g] || {}), ...Object.keys(b[g] || {})])) {
+      const x = a[g]?.[k], y = b[g]?.[k];
       const winner = !x ? y : !y ? x : compare(x, y) >= 0 ? x : y;
-      out[g][k] = structuredClone(winner);
+      // homework and marks come and go all year: forget their "deleted" entries after half a year
+      if (LATER.includes(g) && winner.deleted && winner.at < Date.now() - KEEP_DELETED_MS) continue;
+      (out[g] ||= {})[k] = structuredClone(winner);
       if (g === 'notes' && x && y && !equal(x, y) && !x.deleted && !y.deleted && x.value !== y.value)
         conflicts.push({ key: k, ...structuredClone(winner === x ? y : x) });
     }
@@ -129,16 +140,16 @@
   }
   function snapshot(s) {
     const doc = empty();
-    for (const g of ['notes', 'examOverrides']) for (const [k, v] of Object.entries(s[g] || {}))
-      if (safeKey(k) && validValue(g, k, v)) doc[g][k] = { at: 0, device: 'legacy', deleted: false, value: structuredClone(v) };
+    for (const g of MAPS) for (const [k, v] of Object.entries(s[g] || {}))
+      if (safeKey(k) && validValue(g, k, v)) (doc[g] ||= {})[k] = { at: 0, device: 'legacy', deleted: false, value: structuredClone(v) };
     const values = { ...Object.fromEntries(PREFS.filter((k) => own(s.prefs || {}, k)).map((k) => [k, s.prefs[k]])), zpRule: s.zpRule, abschluss: s.abschluss && { id: s.abschluss.id, name: s.abschluss.name } };
     for (const [k, v] of Object.entries(values)) if (validValue('settings', k, v)) doc.settings[k] = { at: 0, device: 'legacy', deleted: false, value: structuredClone(v) };
     return validate(doc, false);
   }
   function materialize(doc, current) {
     validate(doc, false);
-    const out = { notes: {}, examOverrides: {}, prefs: { ...(current.prefs || {}) } };
-    for (const g of ['notes', 'examOverrides']) for (const [k, r] of Object.entries(doc[g])) if (!r.deleted) out[g][k] = structuredClone(r.value);
+    const out = { ...Object.fromEntries(MAPS.map((g) => [g, {}])), prefs: { ...(current.prefs || {}) } };
+    for (const g of MAPS) for (const [k, r] of Object.entries(doc[g] || {})) if (!r.deleted) out[g][k] = structuredClone(r.value);
     for (const [k, r] of Object.entries(doc.settings)) {
       if (PREFS.includes(k)) { if (r.deleted) delete out.prefs[k]; else out.prefs[k] = r.value; }
       else out[k] = r.deleted ? null : structuredClone(r.value);
@@ -160,5 +171,5 @@
       return validate(JSON.parse(dec.decode(data)));
     } catch (e) { if (e.message === 'package-too-large') throw e; fail('cannot-decrypt'); }
   }
-  globalThis.WissSyncCore = { FORMAT, MAX_BYTES, PREFS, GROUPS, b64, unb64, random, endpoint, derive, recovery, parseRecovery, pairCode, normalizePair, isPairCode, pairKeys, pairSeal, pairOpen, empty, validate, equal, merge, snapshot, materialize, encrypt, decrypt, validValue, safeKey };
+  globalThis.WissSyncCore = { FORMAT, MAX_BYTES, PREFS, GROUPS, MAPS, b64, unb64, random, endpoint, derive, recovery, parseRecovery, pairCode, normalizePair, isPairCode, pairKeys, pairSeal, pairOpen, empty, validate, equal, merge, snapshot, materialize, encrypt, decrypt, validValue, safeKey };
 })();
