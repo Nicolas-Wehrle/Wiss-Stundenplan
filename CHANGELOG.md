@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Timetable changes: a notification when a lesson today or in the next 3 days changes (time, day, room, on site/online, note), disappears or is added. It comes when the app loads new data. Settings › Benachrichtigungen › Stundenplan-Änderungen, on by default.
 - Desktop app: prepared for winget (Windows), and a Flatpak test build for Linux (not on Flathub). Flatpak recipe in `desktop app/flatpak/`, winget manifests in `desktop app/winget/`, a test build of the Flatpak on GitHub, and automatic winget updates after each release.
 - Flatpak: "Mit dem Computer starten" works through the desktop's Background portal and, like everywhere else, starts quietly in the tray.
 - Flatpak: the tray icon shows its picture (it was empty, because the picture file was only visible inside the sandbox).

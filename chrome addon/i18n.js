@@ -292,7 +292,7 @@
     'Zuletzt offen': 'Last opened', 'Im Popup nur kommende Lektionen dieser Woche zeigen': 'Only show upcoming lessons of this week in the popup',
     'Benachrichtigungen sind blockiert': 'Notifications are blocked', 'Sonst kommen keine Erinnerungen.': 'Otherwise no reminders arrive.', 'Erlauben': 'Allow',
     'Vor jeder Lektion': 'Before each lesson', 'z.B. "Mathematik in ZH-404, 10:30"': 'e.g. "Mathematik in ZH-404, 10:30"', 'Vorlauf': 'How early', 'Min.': 'min',
-    'Absenzen-Frist': 'Absence deadline', '2 Tage bevor die Frist abläuft': '2 days before the deadline', 'Neue Noten': 'New grades',
+    'Absenzen-Frist': 'Absence deadline', '2 Tage bevor die Frist abläuft': '2 days before the deadline', 'Stundenplan-Änderungen': 'Timetable changes', 'Heute und die nächsten 3 Tage, sobald neu geladen wird': 'Today and the next 3 days, whenever new data loads', 'Neue Noten': 'New grades',
      'Testen': 'Test', 'Test-Benachrichtigung': 'Test notification', 'Gesendet ✓': 'Sent ✓',
     'Erinnerungen kommen auch bei geschlossener App. Neue Noten siehst du, sobald die App aktualisiert.': 'Reminders also come when the app is closed. New grades show up once the app refreshes.',
     'Erinnerungen kommen nur, wenn der Browser offen ist.': 'Reminders only come while the browser is open.', 'Wunschnote': 'Target grade',

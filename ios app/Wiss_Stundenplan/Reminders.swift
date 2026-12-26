@@ -3,7 +3,7 @@
 //  Wiss_Stundenplan
 //
 //  Notifications, like the Android app (Notifs.java):
-//  - shown right away: new grades, test notification
+//  - shown right away: new grades, timetable changes, test notification
 //  - scheduled ahead: lesson reminders and absence deadlines, so they also come when the app is closed
 //  The add-on plans the reminders itself (next 7 days, from your settings); the phone only schedules them.
 //
@@ -101,7 +101,8 @@ nonisolated enum Reminders {
         c.body = body
         c.sound = .default
         // same grouping as the Android channels
-        c.threadIdentifier = id.hasPrefix("abs") ? "absences" : (id.hasPrefix("grade") || id.hasPrefix("test")) ? "grades" : "lessons"
+        c.threadIdentifier = id.hasPrefix("abs") ? "absences" : (id.hasPrefix("grade") || id.hasPrefix("test")) ? "grades"
+            : id.hasPrefix("change") ? "changes" : "lessons"
         if id.hasPrefix("grade") { c.userInfo = ["tab": "grades"] }
         else if id.hasPrefix("abs") { c.userInfo = ["tab": "absences"] }
         return c

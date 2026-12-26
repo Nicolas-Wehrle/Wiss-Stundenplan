@@ -3404,7 +3404,7 @@ var qrcode = function() {
     'Zuletzt offen': 'Last opened', 'Im Popup nur kommende Lektionen dieser Woche zeigen': 'Only show upcoming lessons of this week in the popup',
     'Benachrichtigungen sind blockiert': 'Notifications are blocked', 'Sonst kommen keine Erinnerungen.': 'Otherwise no reminders arrive.', 'Erlauben': 'Allow',
     'Vor jeder Lektion': 'Before each lesson', 'z.B. "Mathematik in ZH-404, 10:30"': 'e.g. "Mathematik in ZH-404, 10:30"', 'Vorlauf': 'How early', 'Min.': 'min',
-    'Absenzen-Frist': 'Absence deadline', '2 Tage bevor die Frist abläuft': '2 days before the deadline', 'Neue Noten': 'New grades',
+    'Absenzen-Frist': 'Absence deadline', '2 Tage bevor die Frist abläuft': '2 days before the deadline', 'Stundenplan-Änderungen': 'Timetable changes', 'Heute und die nächsten 3 Tage, sobald neu geladen wird': 'Today and the next 3 days, whenever new data loads', 'Neue Noten': 'New grades',
      'Testen': 'Test', 'Test-Benachrichtigung': 'Test notification', 'Gesendet ✓': 'Sent ✓',
     'Erinnerungen kommen auch bei geschlossener App. Neue Noten siehst du, sobald die App aktualisiert.': 'Reminders also come when the app is closed. New grades show up once the app refreshes.',
     'Erinnerungen kommen nur, wenn der Browser offen ist.': 'Reminders only come while the browser is open.', 'Wunschnote': 'Target grade',
@@ -4905,6 +4905,7 @@ function netProblem(e) {
 
 async function save(data, me) {
   if (data.grades) { try { await notifyNewGrades(data.grades); } catch (e) {} }
+  try { await notifyLessonChanges(data.lessons, me); } catch (e) {}
   const patch = { lessons: data.lessons, lastSync: Date.now(), status: 'ok', error: null, user: { username: me.username } };
   if (data.grades) patch.grades = data.grades;
   if (data.rooms) patch.rooms = data.rooms;
@@ -5049,11 +5050,13 @@ async function checkUpdate(force) {
 // which schedules them with AlarmManager so they also arrive when the app is closed.
 const NTXT = {
   de: { in: '{L} in {R}, {T}', inNoRoom: '{L} um {T}', abs: 'Absenz vom {D} noch nicht entschuldigt', absBody: '{L} · noch {N} Tage zum Entschuldigen',
-        absBody1: '{L} · noch 1 Tag zum Entschuldigen', grade: 'Neue Note: {G}', gradeBody: '{L} · {X}', test: 'Benachrichtigungen funktionieren', testBody: 'So sehen Erinnerungen aus.' },
+        absBody1: '{L} · noch 1 Tag zum Entschuldigen', grade: 'Neue Note: {G}', gradeBody: '{L} · {X}', test: 'Benachrichtigungen funktionieren', testBody: 'So sehen Erinnerungen aus.',
+        chg: 'Geändert: {L}', gone: 'Gestrichen: {L}', added: 'Neue Lektion: {L}', goneBody: 'steht nicht mehr im Stundenplan', was: '{A} statt {B}', room: 'Raum {R}', noRoom: 'kein Raum mehr (bisher {R})', chgN: '{N} Änderungen im Stundenplan' },
   en: { in: '{L} in {R}, {T}', inNoRoom: '{L} at {T}', abs: 'Absence on {D} not excused yet', absBody: '{L} · {N} days left to excuse it',
-        absBody1: '{L} · 1 day left to excuse it', grade: 'New grade: {G}', gradeBody: '{L} · {X}', test: 'Notifications work', testBody: 'This is what reminders look like.' }
+        absBody1: '{L} · 1 day left to excuse it', grade: 'New grade: {G}', gradeBody: '{L} · {X}', test: 'Notifications work', testBody: 'This is what reminders look like.',
+        chg: 'Changed: {L}', gone: 'Removed: {L}', added: 'New lesson: {L}', goneBody: 'no longer in the timetable', was: '{A} instead of {B}', room: 'Room {R}', noRoom: 'no room anymore (was {R})', chgN: '{N} timetable changes' }
 };
-const NDEF = { notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true, lang: 'de', syncMinutes: 20 };
+const NDEF = { notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true, notifyChanges: true, lang: 'de', syncMinutes: 20 };
 async function prefs() { const { prefs: p = {} } = await chrome.storage.local.get('prefs'); return { ...NDEF, ...p }; }
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m));
 const zh = (iso, o) => new Intl.DateTimeFormat('de-CH', { timeZone: 'Europe/Zurich', ...o }).format(new Date(iso));
@@ -5086,6 +5089,68 @@ async function notifyNewGrades(fresh) {
       n++; notify('grade-' + key(g), fill(T.grade, { G: String(g.grade) }), fill(T.gradeBody, { L: cleanLabel(g.label), X: pr.lang === 'en' ? 'module grade' : 'Modulnote' }));
     }
   }
+}
+
+// ---- timetable changes: compares a fresh timetable with the stored one ----
+const CHANGE_DAYS = 3;   // today and the next 3 days
+const zhDay = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+function lessonChanges(old, fresh, now = Date.now()) {
+  // an empty timetable is far more likely a hiccup than a cancelled school year
+  if (!Array.isArray(old) || !old.length || !Array.isArray(fresh) || !fresh.length) return [];
+  const last = zhDay(now + CHANGE_DAYS * 86400000);
+  const soon = (l) => new Date(l.start).getTime() > now && zhDay(l.start) <= last;
+  const time = (iso) => new Date(iso).getTime();
+  const rooms = (l) => String(l.room || '').split(',').map((x) => x.trim()).filter(Boolean).sort().join(', ');
+  const same = (a, b) => time(a.start) === time(b.start) && time(a.end) === time(b.end) && rooms(a) === rooms(b)
+    && a.label === b.label && (a.type || '') === (b.type || '') && (!b.comment || (a.comment || '') === b.comment);
+  const oldById = new Map(old.map((l) => [l.id, l])), newById = new Map(fresh.map((l) => [l.id, l]));
+  const out = [];
+  for (const b of fresh) {
+    const a = oldById.get(b.id);
+    if (a && (soon(a) || soon(b)) && !same(a, b)) out.push({ kind: 'changed', from: a, to: b });
+  }
+  // the school may delete a lesson and enter it again: same module, new id → one change, not two
+  let gone = old.filter((l) => !newById.has(l.id) && soon(l));
+  let added = fresh.filter((l) => !oldById.has(l.id) && soon(l));
+  for (const near of [(a, b) => time(a.start) === time(b.start), (a, b) => zhDay(a.start) === zhDay(b.start), () => true]) {
+    for (const a of [...gone]) {
+      const b = added.find((x) => (a.event != null ? x.event === a.event : x.label === a.label) && near(a, x));
+      if (!b) continue;
+      gone = gone.filter((x) => x !== a); added = added.filter((x) => x !== b);
+      if (!same(a, b)) out.push({ kind: 'changed', from: a, to: b });
+    }
+  }
+  for (const l of gone) out.push({ kind: 'gone', from: l, to: l });
+  for (const l of added) out.push({ kind: 'added', from: l, to: l });
+  return out.sort((x, y) => time(x.to.start) - time(y.to.start));
+}
+function changeText(c, T, lang) {
+  const { from: a, to: b } = c, L = cleanLabel(b.label);
+  const day = (iso) => new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'de-CH', { timeZone: 'Europe/Zurich', weekday: 'short' }).format(new Date(iso)).replace(/\.$/, '') + ' ' + ddmm(iso);
+  const span = (l) => hhmm(l.start) + '–' + hhmm(l.end), room = (l) => String(l.room || '').trim();
+  const was = (A, B) => fill(T.was, { A, B }), when = day(b.start) + ', ' + span(b);
+  if (c.kind === 'gone') return { title: fill(T.gone, { L }), body: when + ' · ' + T.goneBody };
+  if (c.kind === 'added') return { title: fill(T.added, { L }), body: when + (room(b) ? ' · ' + fill(T.room, { R: room(b) }) : '') };
+  const moved = zhDay(a.start) !== zhDay(b.start), parts = [];
+  if (moved) parts.push(was(when, day(a.start) + ', ' + span(a)));
+  else if (span(a) !== span(b)) parts.push(day(b.start) + ', ' + was(span(b), span(a)));
+  else parts.push(when);
+  if (a.label !== b.label) parts.push(was(L, cleanLabel(a.label)));
+  if (room(a) !== room(b)) parts.push(!room(b) ? fill(T.noRoom, { R: room(a) }) : room(a) ? was(fill(T.room, { R: room(b) }), room(a)) : fill(T.room, { R: room(b) }));
+  if ((a.type || '') !== (b.type || '') && b.type) parts.push(a.type ? was(b.type, a.type) : b.type);
+  if (b.comment && b.comment !== (a.comment || '')) parts.push(b.comment);
+  return { title: fill(T.chg, { L }), body: parts.join(' · ') };
+}
+async function notifyLessonChanges(fresh, me) {
+  const pr = await prefs();
+  if (!pr.notifyChanges) return;
+  const { lessons: old, user } = await chrome.storage.local.get(['lessons', 'user']);
+  if (user && me && user.username !== me.username) return;   // another account: everything would be "changed"
+  const T = NTXT[pr.lang] || NTXT.de, list = lessonChanges(old, fresh).map((c) => ({ id: c.to.id, ...changeText(c, T, pr.lang) }));
+  if (!list.length) return;
+  const stamp = Date.now();   // a second change of the same lesson has to show up again
+  if (list.length <= 3) { for (const c of list) notify('change-' + c.id + '-' + stamp, c.title, c.body); return; }
+  notify('change-all-' + stamp, fill(T.chgN, { N: list.length }), list.slice(0, 4).map((c) => c.title + ', ' + c.body).join('\n') + (list.length > 4 ? '\n…' : ''));
 }
 
 // builds the list of upcoming reminders (next 7 days) from the stored data
@@ -5374,7 +5439,7 @@ let S = {
 // user settings (Einstellungen) – stored as one object under 'prefs'
 const PREF_DEFAULTS = {
   lang: 'de', theme: 'system', style: 'standard', accent: '', mono: false, corners: 'round', size: 'm', startTab: 'last', foldPast: true,
-  notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true,
+  notifyLessons: false, notifyLessonMin: 15, notifyAbsences: true, notifyGrades: true, notifyChanges: true,
   targetGrade: 5, gradeStep: 0.5, syncMinutes: 20, showNextExam: true, motion: true, themeLogo: true, bgLogin: true, customTheme: null
 };
 const P = (k) => (S.prefs && S.prefs[k] !== undefined ? S.prefs[k] : PREF_DEFAULTS[k]);
@@ -7294,6 +7359,7 @@ function renderSettings({ acc, ab, zp, user }) {
     P('notifyLessons') ? row(tr('Vorlauf'), '', seg('notifyLessonMin', [[5, '5'], [10, '10'], [15, '15'], [30, '30']]) + `<span class="unit">${tr('Min.')}</span>`, 'sub') : '',
     row(tr('Absenzen-Frist'), tr('2 Tage vorher'), sw('notifyAbsences')),
     row(tr('Neue Noten'), '', sw('notifyGrades')),
+    row(tr('Stundenplan-Änderungen'), tr('Heute und die nächsten 3 Tage, sobald neu geladen wird'), sw('notifyChanges')),
     row(tr('Testen'), '', `<button class="btn ghost" data-act="notif-test">${tr('Test-Benachrichtigung')}</button>`)
   ].join('') + (IS_APP_PAGE ? `<p class="shint">${tr(globalThis.__wissApp.desktop ? 'Kommt auch bei geschlossenem Fenster, die App läuft im Hintergrund weiter.' : 'Kommt auch bei geschlossener App.')}</p>`
     : `<p class="shint">${tr('Nur wenn der Browser offen ist.')}</p>`);

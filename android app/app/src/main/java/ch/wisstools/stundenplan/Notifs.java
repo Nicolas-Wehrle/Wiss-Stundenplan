@@ -29,11 +29,13 @@ final class Notifs {
         nm.createNotificationChannel(new NotificationChannel("lessons", en ? "Lesson reminders" : "Lektions-Erinnerungen", NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(new NotificationChannel("absences", en ? "Absences" : "Absenzen", NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel("grades", en ? "New grades" : "Neue Noten", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("changes", en ? "Timetable changes" : "Stundenplan-Änderungen", NotificationManager.IMPORTANCE_HIGH));
     }
 
     static String channelFor(String id) {
         if (id.startsWith("abs")) return "absences";
         if (id.startsWith("grade") || id.startsWith("test")) return "grades";
+        if (id.startsWith("change")) return "changes";
         return "lessons";
     }
 
