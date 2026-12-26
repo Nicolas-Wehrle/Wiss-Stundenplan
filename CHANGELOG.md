@@ -4,6 +4,7 @@
 - Many small fixes by [Matteo Bosshard](https://m4tt3o.dev) ([pull request 1](https://github.com/Nicolas-Wehrle/Wiss-Stundenplan/pull/1)): menus stay inside narrow windows, the last tab is remembered reliably, switching days in the rooms tab no longer mixes up errors, arrow keys no longer change the week while you are in the settings, and the device sync and its server handle bad data, parallel requests and restarts better.
 - Desktop app: Flatpak test build for Linux (not on Flathub), recipe in `desktop app/flatpak/`.
 - iPhone app: can be built on GitHub, without an own Mac.
+- iPhone: no more double empty space above the header.
 - Flatpak: "Mit dem Computer starten" works through the desktop's Background portal and, like everywhere else, starts quietly in the tray.
 - Flatpak: the tray icon shows its picture (it was empty, because the picture file was only visible inside the sandbox).
 - Linux (.deb, .rpm, AppImage): the app menu now says "Erix Stundenplan". The package name stays the same, so updates keep working.

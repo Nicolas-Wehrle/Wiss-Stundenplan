@@ -23,7 +23,6 @@ for f in (src / 'fonts').glob('*.woff2'):
 assert 'fonts/' not in css.split('LICENSE')[0], 'font not inlined'
 css += """
 /* iPhone (Safari) */
-html.ios body.mobile .top { padding-top: max(10px, env(safe-area-inset-top)); }
 html.ios body.mobile #view { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 html.ios #btnFull { display: none !important; }
 html.ios, html.ios body { -webkit-text-size-adjust: 100%; }
