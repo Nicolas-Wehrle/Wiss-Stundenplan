@@ -1,4 +1,4 @@
-## Unreleased
+## 1.15.0
 
 - Absences: mark one as "Beantragt" once you have sent the excuse. It no longer counts as open and the deadline reminder stops. If it still isn't confirmed a day before the deadline, you get one message. The mark goes away by itself when the absence is excused.
 - Exam reminders: a notification 1, 3 or 7 days before a ZP or LB (Settings › Benachrichtigungen › Vor Prüfungen, on by default). It follows your corrected dates and says when a date is only estimated.

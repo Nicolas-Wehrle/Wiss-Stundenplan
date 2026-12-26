@@ -6,20 +6,22 @@ Alles Wichtige für deinen Schulalltag:
 • Noten mit Durchschnitt, Verlauf und Rechner («Was brauche ich für eine 5?»)
 • Absenzen, Präsenz und offene Entschuldigungen mit Frist
 • Freie Räume zu jeder Zeit, mit Raumplänen
-• Eigene Notizen zu jeder Lektion
+• Eigene Notizen und Aufgaben zu jeder Lektion
 • Grosse Ansicht im eigenen Tab
 • Deutsch und Englisch, 9 Stile mit hellem und dunklem Modus
 
-Neu in 1.14.0:
-• Eigene Themes: Eine CSS-Datei ändert das ganze Aussehen, mit Vorschau beim Schreiben
-• Keine Pop-ups mehr: Musst du dich neu anmelden, steht das oben in der App. Ein Klick auf ↻ öffnet die Anmeldung.
-• Ohne Internet oder bei schlechter Verbindung zeigt die App das an und lädt neu, sobald du wieder online bist
+Neu in 1.15.0:
+• Absenzen als «Beantragt» markieren: keine Erinnerungen mehr, sobald du die Entschuldigung geschickt hast
+• Meldung, wenn sich eine Lektion ändert, und Erinnerungen vor Prüfungen
+• Aufgaben mit Termin, direkt bei der Lektion
+• Prognose für die Abschlussnote (Informatiker/in EFZ 2021)
+• Kalender-Datei mit Lektionen oder Prüfungen
 
 Anmelden: Du meldest dich einmal mit deinem Schulkonto an. Die Erweiterung nutzt deine bestehende Extranet-Sitzung. Sie tippt nie ein Passwort ein und speichert keins.
 
 Zuerst ausprobieren? Wähle bei der Einrichtung «Demokonto testen». Dafür brauchst du keinen Schul-Login, alle Daten sind erfunden.
 
-Deine Daten: Stundenplan, Noten, Absenzen und Notizen werden nur in deinem Browser gespeichert. Keine Werbung, kein Tracking. Die Geräte-Synchronisation ist freiwillig und aus. Schaltest du sie ein, gehen nur Notizen, Prüfungskorrekturen und einige Einstellungen Ende-zu-Ende-verschlüsselt auf den Server, nie deine Schuldaten oder Zugangsdaten.
+Deine Daten: Stundenplan, Noten, Absenzen und Notizen werden nur in deinem Browser gespeichert. Keine Werbung, kein Tracking. Die Geräte-Synchronisation ist freiwillig und aus. Schaltest du sie ein, gehen nur Notizen, Aufgaben, «Beantragt»-Markierungen, Prüfungskorrekturen und einige Einstellungen Ende-zu-Ende-verschlüsselt auf den Server, nie deine Schuldaten oder Zugangsdaten.
 
 Kostenlos und Open Source. Versionen für Firefox, Windows, macOS, Linux, Android und iPhone: https://stundenplan.severinwehrle.dev
 

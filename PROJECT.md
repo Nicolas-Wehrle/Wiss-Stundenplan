@@ -2,7 +2,7 @@
 
 Architecture and technical notes for anyone working on the code: platforms, data sources, sign-in, storage, styles, sync and known limits. Building, testing and publishing a release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Current version: **1.14.0**. Website: **https://stundenplan.severinwehrle.dev** (GitHub Pages from `docs/`, custom domain via a CNAME record).
+Current version: **1.15.0**. Website: **https://stundenplan.severinwehrle.dev** (GitHub Pages from `docs/`, custom domain via a CNAME record).
 
 ---
 
@@ -34,7 +34,7 @@ All five run **the same web code** (`chrome addon/`). The others are built from 
 
 ---
 
-## 3. Features (as of 1.14.0)
+## 3. Features (as of 1.15.0)
 
 - **Week:** current and next lesson, week view, holidays and breaks, past lessons folded away, big view in its own tab (desktop).
 - **Exams:** ZP, LB, projects. The extranet has no exam dates, so the app estimates them (ZP rule: every 3rd lesson / once / none; LB and project on the last module day). Users can correct dates by hand.
@@ -286,6 +286,7 @@ The Render service `wiss-stundenplan-sync.onrender.com` is live and redeploys fr
 
 ## 14. Version history (short)
 
+- **1.15.0** Requested absences, exam reminders, homework, final grade forecast, `.ics` export (`extras.js`); notifications for timetable changes (`notifyLessonChanges`); homework and "requested" marks in the sync (`LATER` groups); many fixes from pull request 1; iPhone app builds on GitHub (`ios.yml`).
 - **1.14.0** Renamed to Erix Stundenplan; custom themes (`themes.js`); sign-in never pops up by itself (`pendingLogin`, ↻ = `interactive`); offline/slow status (`netProblem`); "Alles löschen" signs the apps out; update check and Android installer accept the old and new repository name. Android draws edge-to-edge: `edgeToEdge`/`applyInsets` in MainActivity pass the bar heights as CSS `--sat`/`--sab`, `.top` gets a transparent top border of that height, and `__wissApp.bars(dark, rgb)` (called from `applyLook`) sets the bar icon colour.
 - **1.13.0** Grades redesign (stats next to the average, hover card on the chart via `.thit` columns and `trendHover`, finished modules as `.glist`, status icons `i.mst.s-*` because `.plan` is the floor plan class). `splitLabel` also reads "M164 Name". Desktop: `fit_zoom` in main.rs sets the webview zoom from the window size. Danylo Kovalenko credited (iPhone).
 - **1.12.3** Desktop app (Tauri 2, `desktop app/`) for Windows, macOS, Linux: same web code via `desktop-shim.js`; hidden sign-in windows; school requests through a hidden extranet page; tray, reminders, mini window, autostart, signed updater (`latest.json`); Linux dnf/zypper/apt package sources on GitHub Pages (`pages.yml`, `linux-repos.sh`). Standard style: the tab you leave no longer flashes a white line.

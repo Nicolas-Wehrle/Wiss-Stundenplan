@@ -85,6 +85,11 @@
   </supports>
 
   <releases>
+    <release version="1.15.0" date="2026-12-26">
+      <description>
+        <p>Mark absences as requested, exam and homework reminders, a final grade forecast, a calendar file, and a message when a lesson changes.</p>
+      </description>
+    </release>
     <release version="1.14.0" date="2026-11-27">
       <description>
         <p>New name: Erix Stundenplan. Custom themes, sign-in that never pops up by itself, and a clear message when there is no internet.</p>
