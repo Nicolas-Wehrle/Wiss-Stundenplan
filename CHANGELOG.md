@@ -1,7 +1,7 @@
 ## Unreleased
 
 - Timetable changes: a notification when a lesson today or in the next 3 days changes (time, day, room, on site/online, note), disappears or is added. It comes when the app loads new data. Settings › Benachrichtigungen › Stundenplan-Änderungen, on by default.
-- Many small fixes by [HardBoss07](https://github.com/HardBoss07) ([pull request 1](https://github.com/Nicolas-Wehrle/Wiss-Stundenplan/pull/1)): menus stay inside narrow windows, the last tab is remembered reliably, switching days in the rooms tab no longer mixes up errors, arrow keys no longer change the week while you are in the settings, and the device sync and its server handle bad data, parallel requests and restarts better.
+- Many small fixes by [Matteo Bosshard](https://m4tt3o.dev) ([pull request 1](https://github.com/Nicolas-Wehrle/Wiss-Stundenplan/pull/1)): menus stay inside narrow windows, the last tab is remembered reliably, switching days in the rooms tab no longer mixes up errors, arrow keys no longer change the week while you are in the settings, and the device sync and its server handle bad data, parallel requests and restarts better.
 - Desktop app: Flatpak test build for Linux (not on Flathub), recipe in `desktop app/flatpak/`.
 - iPhone app: can be built on GitHub, without an own Mac.
 - Flatpak: "Mit dem Computer starten" works through the desktop's Background portal and, like everywhere else, starts quietly in the tray.
