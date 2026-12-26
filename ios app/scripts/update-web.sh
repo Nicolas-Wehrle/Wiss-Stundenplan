@@ -49,7 +49,7 @@ echo "$VERSION ($COMMIT)" > "$OUT/UPSTREAM_VERSION"
 # (App Store Connect refuses a build number it has already seen)
 PBX="$ROOT/Wiss_Stundenplan.xcodeproj/project.pbxproj"
 BUILD="$(grep -m1 -oE 'CURRENT_PROJECT_VERSION = [0-9]+' "$PBX" | grep -oE '[0-9]+$')"
-BUILD=$((BUILD + 1))
+BUILD="${BUILD_NUMBER:-$((BUILD + 1))}"     # the GitHub build passes its own, always rising number
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSION;/g; s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $BUILD;/g" "$PBX"
 
 echo "Web bundle updated to $VERSION ($COMMIT) → $OUT/wiss-stundenplan.user.js, app $VERSION ($BUILD)"

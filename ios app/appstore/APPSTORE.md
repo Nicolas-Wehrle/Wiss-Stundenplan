@@ -1,7 +1,7 @@
-# App Store Connect – WISS Stundenplan (iOS)
+# App Store Connect: Erix Stundenplan (iOS)
 
 Everything you need to fill in on App Store Connect, field by field. German (primary language,
-students at WISS are in Switzerland) plus English as a second localisation. The character limits
+the students are in Switzerland) plus English as a second localisation. The character limits
 Apple enforces are in brackets; every text here fits.
 
 Screenshots: `appstore/screenshots/de/` (7 PNGs, **1206 × 2622 px**).
@@ -14,20 +14,20 @@ Rebuild both any time with `python3 appstore/make_screens.py`.
 
 | Field | Value |
 |---|---|
-| Name (30) | **WISS Stundenplan** |
+| Name (30) | **Erix Stundenplan (inoffiziell)** |
 | Subtitle (30) – DE | **Lektionen, Noten & Prüfungen** |
 | Subtitle (30) – EN | **Classes, grades & exams** |
 | Bundle ID | `dandev.Wiss-Stundenplan` |
 | Primary language | German (Switzerland) – or German if CH isn't offered |
 | Primary category | **Education** |
 | Secondary category | **Productivity** |
-| Content rights | **Yes, it contains, shows, or accesses third-party content, and I have the necessary rights** – the app loads the WISS site (wiss.tocco.ch) and public module info from modulbaukasten.ch; a written OK from WISS backs this up |
-| Age rating | **4+** – answer "None" to everything; "Unrestricted Web Access": **No** (the app only opens the WISS site; other links open in Safari view) |
+| Content rights | **Yes, it contains, shows, or accesses third-party content, and I have the necessary rights** – the app loads the student's own data from the school extranet and public module info from modulbaukasten.ch |
+| Age rating | **4+** – answer "None" to everything; "Unrestricted Web Access": **No** (the app only opens the school extranet and its sign-in; other links open in Safari view) |
 
 ## 2. Pricing and Availability
 
 - Price: **Free**, no in-app purchases.
-- Availability: **Switzerland** is enough (WISS is a Swiss school). Add Germany/Austria/Liechtenstein only if you want.
+- Availability: **Switzerland** is enough (the school is in Switzerland). Add Germany/Austria/Liechtenstein only if you want.
 
 ## 3. App Privacy (the "nutrition label")
 
@@ -38,25 +38,24 @@ Answer **"Yes, we collect data"** only because of the optional device sync; ever
 | Other User Content (notes, exam corrections, chosen settings – only when the user turns on device sync) | Yes | **No** | No | App Functionality |
 
 Not collected: name, e-mail, password, grades/timetable on a server, location, identifiers,
-usage data, diagnostics. School data comes from wiss.tocco.ch and is stored only on the device
-(passwords are never read: sign-in happens on the official WISS / Microsoft pages).
+usage data, diagnostics. School data comes from the school extranet and is stored only on the device
+(passwords are never read: sign-in happens on the official school / Microsoft pages).
 
 - **Privacy Policy URL:** `https://github.com/Nicolas-Wehrle/Wiss-Stundenplan/blob/main/PRIVACY-de.md`
-  ⚠️ The policy currently says it applies to the *Chrome extension*. Ask Severin to add one line
-  "gilt auch für die iOS-App" (or host your own copy) before you submit – Apple checks this.
+  (covers the iPhone app too)
 - **Support URL:** `https://github.com/Nicolas-Wehrle/Wiss-Stundenplan/issues`
 - **Marketing URL (optional):** `https://stundenplan.severinwehrle.dev`
 
-## 4. Version 1.13.0 – texts (German)
+## 4. Texts for the next version (German)
 
 ### Promotional Text (170) – can be changed any time without a review
-> Neu: Noten mit Übersicht und Verlauf – tippe auf einen Punkt im Diagramm und sieh Modul, Note und deinen Schnitt danach. Plus Widgets für Home- und Sperrbildschirm.
+> Neu: Du erfährst, wenn sich eine Lektion ändert. Dazu eigene Themes und eine Anmeldung, die nicht mehr von selbst aufspringt.
 
 ### Description (4000)
 ```
-Dein ganzer Schulalltag an der WISS – in einer App. WISS Stundenplan zeigt dir Lektionen, Prüfungen, Noten, Absenzen und freie Räume übersichtlich auf deinem iPhone.
+Dein ganzer Schulalltag in einer App. Erix Stundenplan zeigt dir Lektionen, Prüfungen, Noten, Absenzen und freie Räume übersichtlich auf deinem iPhone.
 
-Du meldest dich einfach mit deinem WISS-Konto auf der offiziellen WISS-Anmeldeseite an. Dein Passwort liest oder speichert die App nie.
+Du meldest dich einfach mit deinem Schulkonto auf der offiziellen Anmeldeseite an. Dein Passwort liest oder speichert die App nie.
 
 STUNDENPLAN
 • Die laufende Lektion mit Raum, Lehrperson und Restzeit auf einen Blick
@@ -85,10 +84,11 @@ FREIE RÄUME
 WIDGETS UND ERINNERUNGEN
 • Widget für den Homescreen mit der nächsten Lektion
 • Kleine Widgets für den Sperrbildschirm: Ring mit Restzeit, Lektion mit Raum oder eine Zeile über der Uhr
-• Erinnerungen vor Lektionen, bei neuen Noten und vor Absenz-Fristen – auch wenn die App geschlossen ist
+• Erinnerungen vor Lektionen und vor Absenz-Fristen, auch wenn die App geschlossen ist
+• Mitteilung bei neuen Noten und geänderten Lektionen, sobald die App neue Daten lädt
 
 DEIN STIL
-• 9 Stile: Standard, Apple, Samsung, Nothing, GitHub, Neon, Paper, Pastel und Terminal
+• 9 Stile, jeder mit eigenem Aufbau, und eigene Themes
 • Hell, dunkel oder automatisch – mit deiner eigenen Akzentfarbe
 • Deutsch und Englisch
 
@@ -99,21 +99,22 @@ PRIVAT
 
 Noch kein Konto zur Hand? Mit dem Demokonto probierst du alle Funktionen mit fiktiven Daten aus.
 
-WISS Stundenplan ist ein unabhängiges Schülerprojekt (Open Source auf GitHub) und keine offizielle App der WISS.
+Erix Stundenplan ist ein inoffizielles Schülerprojekt (Open Source auf GitHub). Es ist nicht von deiner Schule.
 ```
 
 ### Keywords (100) – comma, no spaces, words from the name are already indexed
 ```
-Schule,Noten,Prüfung,Absenzen,Lektion,Raum,Zimmer,Berufsschule,Informatik,Lehre,Tocco,Widget,Schnitt
+Schule,Noten,Prüfung,Absenzen,Lektion,Raum,Berufsschule,Informatik,Lehre,Extranet,Widget,Schnitt
 ```
 
 ### What's New in This Version (4000)
 ```
-• Noten: neue Übersicht mit Bestnote, abgeschlossenen Modulen, Schulmodulen und ungenügenden Noten
-• Noten: tippe auf einen Punkt im Diagramm und sieh Modul, Note, deinen Schnitt danach und das Datum
-• Noten: abgeschlossene Module als klare Liste mit Notenbalken
-• Kleine Widgets für den Sperrbildschirm
-• Einstellungen › Über: Danylo Kovalenko als Mitentwickler der iPhone-Version
+• Neuer Name: Erix Stundenplan. Deine Daten und Einstellungen bleiben.
+• Mitteilung, wenn sich heute oder in den nächsten 3 Tagen eine Lektion ändert, wegfällt oder dazukommt
+• Eigene Themes: Eine CSS-Datei ändert das ganze Aussehen
+• Die Anmeldung springt nicht mehr von selbst auf. Tippe auf ↻, wenn du dich neu anmelden musst.
+• Klare Meldung bei fehlendem Internet oder schlechter Verbindung
+• Viele kleine Verbesserungen
 ```
 
 ### Copyright
@@ -122,13 +123,13 @@ Schule,Noten,Prüfung,Absenzen,Lektion,Raum,Zimmer,Berufsschule,Informatik,Lehre
 ## 5. English localisation (add "English (U.K.)" or "English (U.S.)")
 
 **Promotional Text**
-> New: grades with an overview and history – tap a point in the chart to see the module, grade and your average after it. Plus widgets for the Home and Lock Screen.
+> New: find out when a lesson changes. Plus custom themes and a sign-in that no longer pops up by itself.
 
 **Description**
 ```
-Your whole school day at WISS – in one app. WISS Stundenplan shows your lessons, exams, grades, absences and free rooms clearly on your iPhone.
+Your whole school day in one app. Erix Stundenplan shows your lessons, exams, grades, absences and free rooms clearly on your iPhone.
 
-Just sign in with your WISS account on the official WISS sign-in page. The app never reads or stores your password.
+Just sign in with your school account on the official sign-in page. The app never reads or stores your password.
 
 TIMETABLE
 • The current lesson with room, teacher and time left at a glance
@@ -157,10 +158,11 @@ FREE ROOMS
 WIDGETS AND REMINDERS
 • Home Screen widget with your next lesson
 • Small Lock Screen widgets: ring with time left, lesson with room, or one line above the clock
-• Reminders before lessons, for new grades and before absence deadlines – even when the app is closed
+• Reminders before lessons and absence deadlines, even when the app is closed
+• Notifications for new grades and changed lessons, whenever the app loads new data
 
 YOUR STYLE
-• 9 styles: Standard, Apple, Samsung, Nothing, GitHub, Neon, Paper, Pastel and Terminal
+• 9 styles, each with its own layout, and custom themes
 • Light, dark or automatic – with your own accent colour
 • German and English
 
@@ -171,7 +173,7 @@ PRIVATE
 
 No account at hand? Try every feature with fictional data in the demo account.
 
-WISS Stundenplan is an independent student project (open source on GitHub) and not an official WISS app.
+Erix Stundenplan is an unofficial student project (open source on GitHub). It is not made by your school.
 ```
 
 **Keywords**
@@ -181,19 +183,20 @@ school,timetable,schedule,grades,exams,absences,room,lesson,student,widget,vocat
 
 **What's New**
 ```
-• Grades: new overview with best grade, finished modules, school modules and failing grades
-• Grades: tap a point in the chart to see the module, grade, your average after it and the date
-• Grades: finished modules as a clear list with a grade bar
-• Small widgets for the Lock Screen
-• Settings › About: Danylo Kovalenko credited as co-developer of the iPhone version
+• New name: Erix Stundenplan. Your data and settings stay.
+• Notification when a lesson today or in the next 3 days changes, is removed or added
+• Custom themes: one CSS file changes the whole look
+• The sign-in no longer pops up by itself. Tap ↻ when you need to sign in again.
+• Clear message when there is no internet or a bad connection
+• Many small improvements
 ```
 
 ## 6. App Review Information
 
-- **Sign-in required:** Yes → but **don't** give a WISS account. Write this in *Notes* instead:
+- **Sign-in required:** Yes → but **don't** give a school account. Write this in *Notes* instead:
 
 ```
-The app is for students of WISS (a Swiss IT school). Real data needs a WISS student account,
+The app is for students of a Swiss vocational school. Real data needs a school account,
 which we cannot share. Please use the built-in demo account instead:
 
 1. Open the app. The setup screen appears.
@@ -206,7 +209,7 @@ which we cannot share. Please use the built-in demo account instead:
 
 Native features: WidgetKit Home and Lock Screen widgets, local notifications scheduled with
 UNUserNotificationCenter (lesson reminders, absence deadlines, new grades), Keychain storage,
-share sheet for downloads. Sign-in happens on the official WISS/Microsoft pages; the app never
+share sheet for downloads. Sign-in happens on the official school/Microsoft pages; the app never
 sees the password. The project is open source:
 https://github.com/Nicolas-Wehrle/Wiss-Stundenplan
 ```
@@ -218,8 +221,7 @@ https://github.com/Nicolas-Wehrle/Wiss-Stundenplan
 1. **Guideline 4.2 (minimum functionality / "just a website")** – the app shows the school
    website's data. The review notes above list the native features (widgets, notifications);
    keep them in.
-2. **Guideline 5.2 (names of others)** – "WISS" is the school's name. The description already
-   says it is an independent, unofficial project. Best: get a short written OK from the school
-   and add it under *Attachment* in App Review Information.
-3. **Privacy policy** must mention the iOS app (see section 3).
+2. **Guideline 5.2 (names of others):** no school name in the name, texts or pictures, and always say
+   that the app is unofficial.
+3. **Privacy policy** must cover the iOS app (it does).
 4. **Build number** must be new for every upload (`update-web.sh` now raises it).

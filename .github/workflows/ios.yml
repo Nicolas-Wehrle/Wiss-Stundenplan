@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: 'Sign the app and upload it to App Store Connect (needs the ASC_ secrets)'
+        description: 'Sign the app and upload it to App Store Connect (needs the IOS_ secrets)'
         type: boolean
         default: false
 
@@ -48,11 +48,19 @@ jobs:
           xcrun simctl launch "$id" dandev.Wiss-Stundenplan
           sleep 25
           xcrun simctl io "$id" screenshot "$RUNNER_TEMP/iphone.png"
+      - name: App Store header picture
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow==11.3.0
+          "$RUNNER_TEMP/v/bin/python" appstore/make_screens.py
+          cp appstore/screenshots/header.png "$RUNNER_TEMP/header.png"
       - uses: actions/upload-artifact@v4
         if: ${{ github.event_name == 'workflow_dispatch' }}
         with:
           name: iphone-screenshot
-          path: ${{ runner.temp }}/iphone.png
+          path: |
+            ${{ runner.temp }}/iphone.png
+            ${{ runner.temp }}/header.png
 
   upload:
     needs: build
@@ -64,25 +72,43 @@ jobs:
       - name: Newest Xcode 26
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: Web code from this checkout
-        run: bash scripts/update-web.sh --local
-      - name: Sign and upload
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD_NUMBER: ${{ github.run_number }}00   # has to rise with every upload
+        run: bash scripts/update-web.sh --local
+      - name: Signing files
+        env:
+          IOS_SIGNING_KEY: ${{ secrets.IOS_SIGNING_KEY }}
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_PROFILE_APP: ${{ secrets.IOS_PROFILE_APP }}
+          IOS_PROFILE_WIDGET: ${{ secrets.IOS_PROFILE_WIDGET }}
         run: |
           set -euo pipefail
-          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do [ -n "${!v}" ] || { echo "::error::The secret $v is missing, see ios app/README.md"; exit 1; }; done
-          key="$RUNNER_TEMP/asc.p8"; trap 'rm -f "$key"' EXIT
-          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key")
-          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          team=$(grep -m1 -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' Wiss_Stundenplan.xcodeproj/project.pbxproj | awk '{print $3}')
-          plist="$RUNNER_TEMP/export.plist"
-          plutil -create xml1 "$plist"
-          plutil -insert method -string app-store-connect "$plist"
-          plutil -insert destination -string upload "$plist"
-          plutil -insert signingStyle -string automatic "$plist"
-          plutil -insert teamID -string "$team" "$plist"
+          for v in IOS_SIGNING_KEY IOS_CERTIFICATE IOS_PROFILE_APP IOS_PROFILE_WIDGET; do [ -n "${!v}" ] || { echo "::error::The secret $v is missing, see ios app/README.md"; exit 1; }; done
+          umask 077; d="$RUNNER_TEMP/sign"; mkdir "$d"
+          for v in IOS_SIGNING_KEY IOS_CERTIFICATE IOS_PROFILE_APP IOS_PROFILE_WIDGET; do printf '%s' "${!v}" | base64 -D > "$d/$v"; done
+          # key + certificate -> a keychain that only exists for this run
+          pw=$(openssl rand -hex 16); kc="$RUNNER_TEMP/ios.keychain-db"
+          /usr/bin/openssl x509 -inform DER -in "$d/IOS_CERTIFICATE" -out "$d/cert.pem"
+          /usr/bin/openssl pkcs12 -export -inkey "$d/IOS_SIGNING_KEY" -in "$d/cert.pem" -out "$d/id.p12" -passout "pass:$pw"
+          security create-keychain -p "$pw" "$kc"; security set-keychain-settings -lut 3600 "$kc"; security unlock-keychain -p "$pw" "$kc"
+          security import "$d/id.p12" -k "$kc" -P "$pw" -T /usr/bin/codesign >/dev/null
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$kc" | grep -q "Apple Distribution" || { echo "::error::Key and certificate don't fit together, or the certificate has run out"; exit 1; }
+          python3 scripts/sign-manual.py "$d/IOS_PROFILE_APP" "$d/IOS_PROFILE_WIDGET" "$RUNNER_TEMP/export.plist"
+      - name: Build, sign and upload
+        env:
+          APPLE_ID: ${{ secrets.IOS_APPLE_ID }}
+          APP_PASSWORD: ${{ secrets.IOS_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$APPLE_ID" ] && [ -n "$APP_PASSWORD" ] || { echo "::error::The secrets IOS_APPLE_ID and IOS_APP_PASSWORD are missing, see ios app/README.md"; exit 1; }
           xcodebuild -project Wiss_Stundenplan.xcodeproj -scheme Wiss_Stundenplan -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" "${auth[@]}" archive -quiet
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$plist" "${auth[@]}"
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" archive -quiet
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out"
+          xcrun altool --upload-app -t ios -f "$(ls "$RUNNER_TEMP"/out/*.ipa)" -u "$APPLE_ID" -p @env:APP_PASSWORD
+      - name: Remove the signing files
+        if: ${{ always() }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/ios.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/sign"

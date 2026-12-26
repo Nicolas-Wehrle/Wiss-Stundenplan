@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-App Store screenshots for WISS Stundenplan.
+App Store screenshots for Erix Stundenplan.
 
 Builds every slide from the real simulator captures in appstore/raw/ (demo account), so the
 set can be rebuilt any time the app changes:
@@ -383,7 +383,7 @@ def make_header():
                                    "AppIcon.png")).convert("RGBA").resize((230, 230), Image.LANCZOS)
     icon.putalpha(rounded_mask(icon.size, 52))
     nf = font(124, "Heavy")
-    name = "WISS STUNDENPLAN"
+    name = "ERIX STUNDENPLAN"
     nw = text_w(name, nf, 22)
     gx = (HW - (230 + 60 + nw)) / 2
     paste_with_shadow(canvas, icon, gx, 210, blur=30, alpha=160, offset=(0, 14))

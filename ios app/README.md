@@ -1,7 +1,7 @@
-# WISS Stundenplan – iOS app
+# Erix Stundenplan: iOS app
 
-Native iPhone/iPad app of [WISS Stundenplan](https://github.com/Nicolas-Wehrle/Wiss-Stundenplan)
-(Chrome add-on / Android app). Unofficial, not made by WISS.
+Native iPhone/iPad app of [Erix Stundenplan](https://github.com/Nicolas-Wehrle/Wiss-Stundenplan)
+(Chrome add-on / Android app). Unofficial, not made by your school.
 
 ## How it works
 It's the same app, not a rewrite. The original project already has an iPhone build
@@ -11,10 +11,10 @@ Papier, Terminal, light/dark), German/English and all data logic are identical.
 
 - The app opens `https://wiss.tocco.ch/extranet/?stundenplan` in a `WKWebView` and injects the
   bundle at document start (`Web/wiss-stundenplan.user.js`), in its own script world.
-- **Sign-in is the WISS one.** Without a valid session the app shows "Sign-in needed"; tapping
-  *Anmelden* goes to the WISS extranet → Microsoft (Office 365) sign-in inside the app, and comes back
+- **Sign-in is the school's own.** Without a valid session the app shows "Sign-in needed"; tapping
+  *Anmelden* goes to the school extranet → Microsoft (Office 365) sign-in inside the app, and comes back
   to the timetable by itself. The app never sees or stores your password.
-- Cookies (your WISS session) and data stay in the app's own storage on the phone.
+- Cookies (your school session) and data stay in the app's own storage on the phone.
 - `Web/gm-bridge.js` + `GMBridge.swift` replace the userscript manager:
   cross-site requests only to `www.modulbaukasten.ch` / `ictbb.crm17.dynamics.com` (module
   descriptions), and the sync master key in the iOS Keychain.
@@ -49,7 +49,7 @@ notification settings instead of "no notifications on iPhone") and copies the re
 - **Actions › iPhone app › Run workflow:** also starts the app in the simulator and attaches a screenshot.
 - **Run workflow with "upload" ticked:** signs the app and sends it to App Store Connect (TestFlight). Submitting it for review stays a manual step there.
 
-The upload needs three repository secrets from an App Store Connect API key (Users and Access › Integrations › App Store Connect API, team key with the role Admin): `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (the whole text of the `.p8` file). Never commit the `.p8` file.
+The upload signs with an "Apple Distribution" certificate and two "App Store" profiles (app and widget) from the Apple account, and uses the uploader's own Apple ID. Put the private key, the certificate (`.cer`) and the two `.mobileprovision` files in one folder outside the repository and run `scripts/ios-secrets.ps1 -Folder <folder>`. It saves them as repository secrets and asks for the Apple ID and an app-specific password (account.apple.com). Certificate and profiles run out after a year. Never commit any of these files.
 
 ## Building on a Mac
 Open `Wiss_Stundenplan.xcodeproj` in Xcode, pick your team under *Signing & Capabilities* for both
