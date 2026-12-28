@@ -46,7 +46,7 @@ notification settings instead of "no notifications on iPhone") and copies the re
 `.github/workflows/ios.yml` builds the app on a GitHub Mac, always from the code in the repository:
 
 - **On every change** to the app or the shared code: a test build, so mistakes show up right away.
-- **Actions › iPhone app › Run workflow:** also starts the app in the simulator and attaches a screenshot.
+- **Actions › iPhone app › Run workflow:** also goes through the app in the simulator with the demo account (`Wiss_StundenplanUITests`) and attaches pictures of every step.
 - **Run workflow with "upload" ticked:** signs the app and sends it to App Store Connect (TestFlight). Submitting it for review stays a manual step there.
 
 The upload signs with an "Apple Distribution" certificate and two "App Store" profiles (app and widget) from the Apple account, and uses the uploader's own Apple ID. Put the private key, the certificate (`.cer`) and the two `.mobileprovision` files in one folder outside the repository and run `scripts/ios-secrets.ps1 -Folder <folder>`. It saves them as repository secrets and asks for the Apple ID and an app-specific password (account.apple.com). Certificate and profiles run out after a year. Never commit any of these files.

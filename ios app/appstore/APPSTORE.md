@@ -35,7 +35,7 @@ Answer **"Yes, we collect data"** only because of the optional device sync; ever
 
 | Data type | Collected? | Linked to the user? | Tracking? | Purpose |
 |---|---|---|---|---|
-| Other User Content (notes, exam corrections, chosen settings – only when the user turns on device sync) | Yes | **No** | No | App Functionality |
+| Other User Content (notes, homework, exam corrections, requested absences, chosen settings – only when the user turns on device sync) | Yes | **No** | No | App Functionality |
 
 Not collected: name, e-mail, password, grades/timetable on a server, location, identifiers,
 usage data, diagnostics. School data comes from the school extranet and is stored only on the device
@@ -49,7 +49,7 @@ usage data, diagnostics. School data comes from the school extranet and is store
 ## 4. Texts for the next version (German)
 
 ### Promotional Text (170) – can be changed any time without a review
-> Neu: Du erfährst, wenn sich eine Lektion ändert. Dazu eigene Themes und eine Anmeldung, die nicht mehr von selbst aufspringt.
+> Neu: Hausaufgaben, Erinnerungen an Prüfungen und eine Prognose für deine Schlussnote. Und du erfährst, wenn sich eine Lektion ändert.
 
 ### Description (4000)
 ```
@@ -66,16 +66,23 @@ PRÜFUNGEN
 • Countdown bis zur nächsten Prüfung
 • Alle Termine mit Datum, Zeit, Raum und Modul
 • Prüfungen der nächsten 7 und 30 Tage auf einen Blick
+• Erinnerung vor jeder Prüfung
+
+HAUSAUFGABEN
+• Trage Hausaufgaben direkt bei der Lektion ein und hake sie ab
+• Erinnerung, bevor sie fällig sind
 
 NOTEN
 • Dein Schnitt, deine Bestnote, abgeschlossene Module und ungenügende Noten
 • Diagramm mit deinem Verlauf – tippe auf einen Punkt für Modul, Note und Datum
 • Alle Modulnoten in einer klaren Liste
+• Prognose für die Schlussnote (Informatiker/in EFZ)
 
 ABSENZEN
 • Offene Absenzen und wie viele Tage du noch zum Entschuldigen hast
 • Anwesenheit als übersichtliches Kalenderraster
 • Erinnerung, bevor die Frist abläuft
+• Markiere Absenzen als beantragt, dann ist klar, was noch offen ist
 
 FREIE RÄUME
 • Sieh, welche Zimmer jetzt oder zu jeder anderen Uhrzeit frei sind
@@ -110,6 +117,11 @@ Schule,Noten,Prüfung,Absenzen,Lektion,Raum,Berufsschule,Informatik,Lehre,Extran
 ### What's New in This Version (4000)
 ```
 • Neuer Name: Erix Stundenplan. Deine Daten und Einstellungen bleiben.
+• Hausaufgaben mit Erinnerung
+• Erinnerung vor Prüfungen
+• Prognose für deine Schlussnote (Informatiker/in EFZ)
+• Absenzen als beantragt markieren
+• Stundenplan als Kalenderdatei exportieren
 • Mitteilung, wenn sich heute oder in den nächsten 3 Tagen eine Lektion ändert, wegfällt oder dazukommt
 • Eigene Themes: Eine CSS-Datei ändert das ganze Aussehen
 • Die Anmeldung springt nicht mehr von selbst auf. Tippe auf ↻, wenn du dich neu anmelden musst.
@@ -123,7 +135,7 @@ Schule,Noten,Prüfung,Absenzen,Lektion,Raum,Berufsschule,Informatik,Lehre,Extran
 ## 5. English localisation (add "English (U.K.)" or "English (U.S.)")
 
 **Promotional Text**
-> New: find out when a lesson changes. Plus custom themes and a sign-in that no longer pops up by itself.
+> New: homework, exam reminders and a forecast of your final grade. And you find out when a lesson changes.
 
 **Description**
 ```
@@ -140,16 +152,23 @@ EXAMS
 • Countdown to your next exam
 • Every date with time, room and module
 • Exams in the next 7 and 30 days at a glance
+• A reminder before every exam
+
+HOMEWORK
+• Add homework right at the lesson and tick it off
+• A reminder before it is due
 
 GRADES
 • Your average, best grade, finished modules and failing grades
 • Chart of your progress – tap a point for module, grade and date
 • All module grades in one clear list
+• Forecast of the final grade (IT apprenticeship, Informatiker/in EFZ)
 
 ABSENCES
 • Open absences and how many days you have left to excuse them
 • Attendance as a clear calendar grid
 • A reminder before the deadline passes
+• Mark absences as requested, so you can see what is still to do
 
 FREE ROOMS
 • See which rooms are free now or at any other time
@@ -184,6 +203,11 @@ school,timetable,schedule,grades,exams,absences,room,lesson,student,widget,vocat
 **What's New**
 ```
 • New name: Erix Stundenplan. Your data and settings stay.
+• Homework with reminders
+• Reminders before exams
+• Forecast of your final grade (Informatiker/in EFZ)
+• Mark absences as requested
+• Export your timetable as a calendar file
 • Notification when a lesson today or in the next 3 days changes, is removed or added
 • Custom themes: one CSS file changes the whole look
 • The sign-in no longer pops up by itself. Tap ↻ when you need to sign in again.
@@ -199,7 +223,7 @@ school,timetable,schedule,grades,exams,absences,room,lesson,student,widget,vocat
 The app is for students of a Swiss vocational school. Real data needs a school account,
 which we cannot share. Please use the built-in demo account instead:
 
-1. Open the app. The setup screen appears.
+1. Open the app. Tap "Verstanden" on the privacy page (English: switch the language at the top, then "Got it").
 2. Tap "Demokonto testen" (English: "Try demo account").
 3. All features now work with fictional data: Woche (timetable), Prüfungen (exams),
    Noten (grades), Absenzen (absences), Räume (free rooms), Settings › Stil (9 styles).

@@ -5,7 +5,8 @@ param([Parameter(Mandatory)][string]$Folder)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 function Get-One([string]$Filter) {
-    $f = @(Get-ChildItem -LiteralPath $Folder -Filter $Filter -File)
+    # -like as well: on Windows, -Filter '*.cer' also finds .certSigningRequest (short file names)
+    $f = @(Get-ChildItem -LiteralPath $Folder -Filter $Filter -File | Where-Object { $_.Name -like $Filter })
     if ($f.Count -ne 1) { throw "Expected exactly one $Filter in $Folder, found $($f.Count)." }
     $f[0].FullName
 }

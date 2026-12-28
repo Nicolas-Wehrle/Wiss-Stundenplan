@@ -1,6 +1,7 @@
 # Builds the iPhone app on a GitHub Mac (nobody needs an own Mac). See "ios app/README.md".
 #  - every change to the app or the shared code: test build without signing
-#  - by hand: also a simulator screenshot, and with "upload" a signed build for App Store Connect
+#  - by hand: also a test run through the real app on a simulator (demo account), with pictures
+#  - by hand with "upload": a signed build for App Store Connect
 name: iPhone app
 
 on:
@@ -39,28 +40,45 @@ jobs:
           xcodebuild -project Wiss_Stundenplan.xcodeproj -scheme Wiss_Stundenplan -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO build | grep -E "error:|warning: .*(Swift|deprecated)|BUILD" || exit 1
-      - name: Start it and take a screenshot
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
-          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
-          xcrun simctl install "$id" "$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app | head -1)"
-          xcrun simctl launch "$id" dandev.Wiss-Stundenplan
-          sleep 25
-          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/iphone.png"
       - name: App Store header picture
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.upload }}
         run: |
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow==11.3.0
           "$RUNNER_TEMP/v/bin/python" appstore/make_screens.py
           cp appstore/screenshots/header.png "$RUNNER_TEMP/header.png"
       - uses: actions/upload-artifact@v4
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.upload }}
         with:
-          name: iphone-screenshot
-          path: |
-            ${{ runner.temp }}/iphone.png
-            ${{ runner.temp }}/header.png
+          name: header-picture
+          path: ${{ runner.temp }}/header.png
+
+  test:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.upload }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - name: Web code from this checkout
+        run: bash scripts/update-web.sh --local
+      - name: Go through the app on a simulator
+        run: |
+          set -o pipefail
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b >/dev/null
+          xcodebuild -project Wiss_Stundenplan.xcodeproj -scheme Wiss_Stundenplan -destination "platform=iOS Simulator,id=$id" \
+            -only-testing:Wiss_StundenplanUITests/Wiss_StundenplanUITests -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/test.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= test \
+            | grep -E "error:|Test Case|Test Suite|TEST |Executed" || exit 1
+      - name: Pictures of the test
+        if: ${{ !cancelled() }}
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/test.xcresult" --output-path "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: iphone-test
+          path: ${{ runner.temp }}/pictures
 
   upload:
     needs: build
